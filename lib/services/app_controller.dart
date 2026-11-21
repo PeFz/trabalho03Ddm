@@ -188,7 +188,7 @@ class AppController extends ChangeNotifier {
       _usuarioAtual = res.user.copyWith(
         nome: 'Administrador UDESC (Triagem)',
         matricula: 'ADM-0001',
-        vinculo: 'Servidor Triagem CCT (ADMIN)',
+        vinculo: 'Servidor Triagem CEAVI (ADMIN)',
       );
       api.currentUser = _usuarioAtual;
       _autenticado = true;
@@ -234,7 +234,7 @@ class AppController extends ChangeNotifier {
     required String email,
     required String senha,
     String matricula = '2023104921',
-    String vinculo = 'Aluno • Eng. de Software CCT',
+    String vinculo = 'Aluno • Eng. de Software CEAVI',
   }) async {
     final regexSenha = RegExp(r'^(?=.*[A-Za-z])(?=.*\d).{8,}$');
     if (!regexSenha.hasMatch(senha)) {
@@ -395,11 +395,11 @@ class AppController extends ChangeNotifier {
             imageKey: item.imageKey,
             usuarioId: _usuarioAtual.id,
             solicitanteNome: 'Peracio Zacchi',
-            solicitanteCurso: 'Eng. de Software • CCT',
+            solicitanteCurso: 'Eng. de Software • CEAVI',
             justificativa:
                 'Pertence esquecido na bancada após aula prática no bloco. Possui identificação interna do aluno Peracio Zacchi.',
             status: StatusOcorrencia.EM_ANALISE,
-            codigoVoucher: 'UDESC-CCT-${8090 + item.id}',
+            codigoVoucher: 'UDESC-CEAVI-${8090 + item.id}',
             criadoEm: agora.subtract(const Duration(hours: 1)),
             atualizadoEm: agora,
             historico: [
@@ -438,7 +438,7 @@ class AppController extends ChangeNotifier {
             imageKey: item.imageKey,
             usuarioId: _usuarioAtual.id,
             solicitanteNome: 'Peracio Zacchi',
-            solicitanteCurso: 'Eng. de Software • CCT',
+            solicitanteCurso: 'Eng. de Software • CEAVI',
             justificativa:
                 'Pertence identificado e retirado presencialmente mediante apresentação da carteira estudantil.',
             status: StatusOcorrencia.DEVOLVIDA,
@@ -571,7 +571,7 @@ class AppController extends ChangeNotifier {
         justificativa: textoJustificativa,
         comprovanteAnexo: comprovanteAnexo,
         status: StatusOcorrencia.EM_ANALISE,
-        codigoVoucher: 'UDESC-CCT-$numCodigo',
+        codigoVoucher: 'UDESC-CEAVI-$numCodigo',
         criadoEm: agora,
         atualizadoEm: agora,
         historico: [
@@ -853,8 +853,8 @@ class AppController extends ChangeNotifier {
       role: RoleUsuario.USER,
       ativo: true,
       matricula: '2023104921',
-      vinculo: 'Aluno • Eng. de Software CCT',
-      campus: 'Joinville',
+      vinculo: 'Aluno • Eng. de Software CEAVI',
+      campus: 'Ibirama • CEAVI',
       criadoEm: DateTime.now(),
     );
   }
@@ -897,7 +897,7 @@ class AppController extends ChangeNotifier {
         localizacao: 'Cantina Central • Balcão',
         dataRegistro: '2026-11-14',
         status: StatusItem.DISPONIVEL,
-        localCustodia: 'Portaria Central do Campus CCT',
+        localCustodia: 'Portaria Central do Campus CEAVI',
         imageKey: 'chaveiro',
       ),
       ItemPertence(

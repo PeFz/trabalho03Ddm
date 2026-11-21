@@ -1,4 +1,4 @@
-# Sistema de Achados e Perdidos (UDESC CCT) — Aplicativo Mobile Flutter (100% Online)
+# Sistema de Achados e Perdidos (UDESC CEAVI) — Aplicativo Mobile Flutter (100% Online)
 
 Aplicativo multiplataforma desenvolvido em **Flutter (Dart)** utilizando o cliente HTTP **`dio` (`package:dio/dio.dart`)** com `InterceptorsWrapper` para integração **100% online** via REST/JSON ao ecossistema de microsserviços do repositório [`maddumuller/achados-perdidos`](https://github.com/maddumuller/achados-perdidos).
 
@@ -11,7 +11,7 @@ O aplicativo inicia em uma **Tela de Login dedicada** ([login_screen.dart](lib/s
 1. **Perfil Aluno (`USER`) — Peracio Zacchi**:
    - **Nome**: `Peracio Zacchi`
    - **E-mail**: `peracio.zacchi@edu.udesc.br` (Senha: `Peracio@1234`)
-   - **Matrícula**: `2023104921 • Eng. de Software CCT`
+   - **Matrícula**: `2023104921 • Eng. de Software CEAVI`
    - **Como funciona na API**: Ao clicar em **"Entrar como Aluno (Peracio Zacchi)"**, o app autentica em `POST /api/auth/login` (ou registra automaticamente a conta em `POST /api/auth/register` caso o banco H2 do `auth-service` tenha acabado de subir limpo) e recebe o token **JWT** assinado.
    - **Permissões**: Consultar o catálogo (`GET /api/itens`), cadastrar pertences encontrados/perdidos (`POST /api/itens`), reivindicar posse (`POST /api/ocorrencias` + `PATCH /itens/{id}/status`) e emitir o Voucher de retirada com QR Code.
 

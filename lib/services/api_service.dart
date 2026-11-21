@@ -314,7 +314,7 @@ class ApiService {
       final userComVinculo = res.user.copyWith(
         nome: nome,
         matricula: '2023104921',
-        vinculo: 'Aluno • Eng. de Software CCT',
+        vinculo: 'Aluno • Eng. de Software CEAVI',
       );
       currentUser = userComVinculo;
       return (
@@ -328,7 +328,7 @@ class ApiService {
       final userComVinculo = res.user.copyWith(
         nome: nome,
         matricula: '2023104921',
-        vinculo: 'Aluno • Eng. de Software CCT',
+        vinculo: 'Aluno • Eng. de Software CEAVI',
       );
       currentUser = userComVinculo;
       return (
