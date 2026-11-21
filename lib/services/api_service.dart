@@ -1,5 +1,4 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
 import '../models/models.dart';
 
 /// Ambientes disponíveis do repositório https://github.com/maddumuller/achados-perdidos
@@ -52,6 +51,8 @@ class BackendEnvironment {
   ];
 }
 
+/// Serviço HTTP REST 100% Online utilizando o pacote `dio` (`package:dio/dio.dart`)
+/// com `BaseOptions` e `InterceptorsWrapper` para injeção automática de JWT e headers.
 class ApiService {
   String baseUrl;
   String itemServiceDirectUrl;
@@ -62,7 +63,7 @@ class ApiService {
   UserModel? currentUser;
   String ultimoEndpointUsado = 'http://localhost:8080';
 
-  final http.Client _client;
+  late final Dio _dio;
 
   ApiService({
     this.baseUrl = 'http://localhost:8080',
@@ -72,8 +73,40 @@ class ApiService {
     this.adminKey = 'admin-dev-key',
     this.jwtToken,
     this.currentUser,
-    http.Client? client,
-  }) : _client = client ?? http.Client();
+    Dio? dio,
+  }) {
+    _dio = dio ??
+        Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 6),
+            receiveTimeout: const Duration(seconds: 8),
+            sendTimeout: const Duration(seconds: 6),
+            contentType: Headers.jsonContentType,
+            responseType: ResponseType.json,
+            headers: {
+              'Accept': 'application/json',
+            },
+          ),
+        );
+
+    // Interceptor do Dio para injetar automaticamente Token JWT e Headers do Gateway
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (jwtToken != null && jwtToken!.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $jwtToken';
+          }
+          if (currentUser != null) {
+            options.headers['X-User-Id'] = currentUser!.id;
+            options.headers['X-User-Roles'] = currentUser!.role.name;
+          }
+          return handler.next(options);
+        },
+      ),
+    );
+  }
+
+  Dio get dio => _dio;
 
   void aplicarPreset(BackendEnvironment env) {
     baseUrl = env.gatewayBaseUrl;
@@ -83,22 +116,16 @@ class ApiService {
     adminKey = env.adminKey;
   }
 
-  Map<String, String> _headers({bool includeAdminKey = false}) {
-    final headers = <String, String>{
-      'Content-Type': 'application/json; charset=utf-8',
-      'Accept': 'application/json',
-    };
-    if (jwtToken != null && jwtToken!.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $jwtToken';
-    }
-    if (currentUser != null) {
-      headers['X-User-Id'] = currentUser!.id;
-      headers['X-User-Roles'] = currentUser!.role.name;
-    }
+  Options _options({bool includeAdminKey = false, Duration? timeout}) {
+    final extraHeaders = <String, dynamic>{};
     if (includeAdminKey) {
-      headers['X-Admin-Key'] = adminKey;
+      extraHeaders['X-Admin-Key'] = adminKey;
     }
-    return headers;
+    return Options(
+      headers: extraHeaders.isEmpty ? null : extraHeaders,
+      sendTimeout: timeout,
+      receiveTimeout: timeout,
+    );
   }
 
   // ===========================================================================
@@ -111,17 +138,19 @@ class ApiService {
     bool authUp = false;
 
     try {
-      final res = await _client
-          .get(Uri.parse('$baseUrl/actuator/health'), headers: _headers())
-          .timeout(const Duration(seconds: 4));
-      gatewayUp = res.statusCode >= 200 && res.statusCode < 300;
+      final res = await _dio.get(
+        '$baseUrl/actuator/health',
+        options: _options(timeout: const Duration(seconds: 4)),
+      );
+      gatewayUp = (res.statusCode ?? 500) >= 200 && (res.statusCode ?? 500) < 300;
     } catch (_) {}
 
     try {
-      final res = await _client
-          .get(Uri.parse('$itemServiceDirectUrl/actuator/health'))
-          .timeout(const Duration(seconds: 3));
-      itemUp = res.statusCode >= 200 && res.statusCode < 300;
+      final res = await _dio.get(
+        '$itemServiceDirectUrl/actuator/health',
+        options: _options(timeout: const Duration(seconds: 3)),
+      );
+      itemUp = (res.statusCode ?? 500) >= 200 && (res.statusCode ?? 500) < 300;
     } catch (_) {}
 
     if (gatewayUp) {
@@ -129,10 +158,11 @@ class ApiService {
       await _garantirRotaItensNoGateway();
     } else {
       try {
-        final res = await _client
-            .get(Uri.parse('$authRenderFallbackUrl/actuator/health'))
-            .timeout(const Duration(seconds: 6));
-        authUp = res.statusCode >= 200 && res.statusCode < 300;
+        final res = await _dio.get(
+          '$authRenderFallbackUrl/actuator/health',
+          options: _options(timeout: const Duration(seconds: 6)),
+        );
+        authUp = (res.statusCode ?? 500) >= 200 && (res.statusCode ?? 500) < 300;
       } catch (_) {}
     }
 
@@ -146,7 +176,7 @@ class ApiService {
   /// No repositório `achados-perdidos`, o `DataSeeder` do `api-gateway` cria a rota
   /// `/api/itens` com `stripPrefix: false`, enquanto o `ItemController` do `item-service`
   /// mapeia `@RequestMapping("/itens")`. Este método ajusta automaticamente a rota no
-  /// Gateway via `PUT /gateway/admin/routes/{id}` para que `/api/itens` funcione pelo Gateway!
+  /// Gateway via `PUT /gateway/admin/routes/{id}` usando Dio para que `/api/itens` funcione!
   Future<void> _garantirRotaItensNoGateway() async {
     try {
       final rotas = await listarRotasGateway();
@@ -155,29 +185,30 @@ class ApiService {
           final target = r.targetUrl.endsWith('/itens')
               ? r.targetUrl
               : '${r.targetUrl}/itens';
-          await _client
-              .put(
-                Uri.parse('$baseUrl/gateway/admin/routes/${r.id}'),
-                headers: _headers(includeAdminKey: true),
-                body: jsonEncode({
-                  'name': 'itens',
-                  'pathPrefix': '/api/itens',
-                  'targetUrl': target,
-                  'stripPrefix': true,
-                  'requiresAuth': r.requiresAuth,
-                  'requiredRole': r.requiredRole,
-                  'rateLimitPerMinute': r.rateLimitPerMinute,
-                  'enabled': true,
-                }),
-              )
-              .timeout(const Duration(seconds: 3));
+          await _dio.put(
+            '$baseUrl/gateway/admin/routes/${r.id}',
+            options: _options(
+              includeAdminKey: true,
+              timeout: const Duration(seconds: 3),
+            ),
+            data: {
+              'name': 'itens',
+              'pathPrefix': '/api/itens',
+              'targetUrl': target,
+              'stripPrefix': true,
+              'requiresAuth': r.requiresAuth,
+              'requiredRole': r.requiredRole,
+              'rateLimitPerMinute': r.rateLimitPerMinute,
+              'enabled': true,
+            },
+          );
         }
       }
     } catch (_) {}
   }
 
   // ===========================================================================
-  // 2. AUTH SERVICE (/api/auth/...) - 100% ONLINE (Gateway Local ou Render Cloud)
+  // 2. AUTH SERVICE (/api/auth/...) - 100% ONLINE VIA DIO
   // ===========================================================================
   List<String> get _authBaseUrls {
     final list = <String>[baseUrl];
@@ -194,19 +225,15 @@ class ApiService {
     Exception? lastError;
 
     for (final authBase in _authBaseUrls) {
-      final uri = Uri.parse('$authBase/api/auth/login');
       try {
-        final res = await _client
-            .post(
-              uri,
-              headers: _headers(),
-              body: jsonEncode({'email': email.trim(), 'senha': senha}),
-            )
-            .timeout(const Duration(seconds: 10));
+        final res = await _dio.post(
+          '$authBase/api/auth/login',
+          data: {'email': email.trim(), 'senha': senha},
+          options: _options(timeout: const Duration(seconds: 10)),
+        );
 
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        if (res.statusCode == 200 && res.data != null) {
+          final data = Map<String, dynamic>.from(res.data as Map);
           final token = (data['accessToken'] ?? '').toString();
           final userMap =
               Map<String, dynamic>.from(data['user'] as Map? ?? {});
@@ -215,17 +242,15 @@ class ApiService {
           currentUser = user;
           ultimoEndpointUsado = authBase;
           return (token: token, user: user, endpoint: authBase);
-        } else {
-          lastError = Exception(
-            _extractErrorMessage(res, 'Credenciais inválidas em $authBase'),
-          );
-          // Se o servidor respondeu 401/403/423, não é erro de rede
+        }
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        final msg = _extractDioErrorMessage(e, 'Falha na autenticação em $authBase');
+        lastError = Exception(msg);
+        if (status != null && status >= 400 && status < 500) {
           throw lastError;
         }
-      } on http.ClientException catch (e) {
-        lastError = Exception('Sem conexão com $authBase (${e.message})');
       } catch (e) {
-        if (e.toString().contains('HTTP 4')) rethrow;
         lastError = Exception('Falha ao conectar em $authBase: $e');
       }
     }
@@ -244,42 +269,40 @@ class ApiService {
     Exception? lastError;
 
     for (final authBase in _authBaseUrls) {
-      final uri = Uri.parse('$authBase/api/auth/register');
       try {
-        final res = await _client
-            .post(
-              uri,
-              headers: _headers(),
-              body: jsonEncode({
-                'nome': nome.trim(),
-                'email': email.trim(),
-                'senha': senha,
-              }),
-            )
-            .timeout(const Duration(seconds: 10));
+        final res = await _dio.post(
+          '$authBase/api/auth/register',
+          data: {
+            'nome': nome.trim(),
+            'email': email.trim(),
+            'senha': senha,
+          },
+          options: _options(timeout: const Duration(seconds: 10)),
+        );
 
-        if (res.statusCode == 201 || res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        if ((res.statusCode == 201 || res.statusCode == 200) &&
+            res.data != null) {
           ultimoEndpointUsado = authBase;
-          return UserModel.fromJson(data);
-        } else {
-          throw Exception(
-            _extractErrorMessage(res, 'Erro ao cadastrar usuário'),
-          );
+          return UserModel.fromJson(Map<String, dynamic>.from(res.data as Map));
+        }
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        lastError = Exception(
+          _extractDioErrorMessage(e, 'Erro ao cadastrar usuário'),
+        );
+        if (status != null && status >= 400 && status < 500) {
+          throw lastError;
         }
       } catch (e) {
-        if (e.toString().contains('HTTP 4')) rethrow;
         lastError = Exception(e.toString());
       }
     }
     throw lastError ?? Exception('Erro ao conectar ao auth-service');
   }
 
-  /// Faz login como o Aluno **Peracio Zacchi** (`peracio.zacchi@edu.udesc.br`).
-  /// Caso o banco do `auth-service` tenha acabado de subir e ainda não possua o registro
-  /// de Peracio Zacchi, executa `POST /api/auth/register` automaticamente na API e em seguida
-  /// `POST /api/auth/login` para obter o JWT oficial assinado pelo backend!
+  /// Login do Aluno **Peracio Zacchi** (`peracio.zacchi@edu.udesc.br`) via Dio.
+  /// Se o banco do `auth-service` estiver limpo e ainda não tiver o usuário,
+  /// faz automaticamente `POST /api/auth/register` e em seguida `POST /api/auth/login`.
   Future<({String token, UserModel user, String endpoint})>
       loginOuRegistrarAlunoPeracio({
     String email = 'peracio.zacchi@edu.udesc.br',
@@ -300,7 +323,6 @@ class ApiService {
         endpoint: res.endpoint,
       );
     } catch (_) {
-      // Cadastra Peracio Zacchi no auth-service e faz login em seguida
       await register(nome: nome, email: email, senha: senha);
       final res = await login(email, senha);
       final userComVinculo = res.user.copyWith(
@@ -320,15 +342,12 @@ class ApiService {
   Future<UserModel> getMe() async {
     for (final authBase in _authBaseUrls) {
       try {
-        final uri = Uri.parse('$authBase/api/auth/me');
-        final res = await _client
-            .get(uri, headers: _headers())
-            .timeout(const Duration(seconds: 6));
-
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          return UserModel.fromJson(data);
+        final res = await _dio.get(
+          '$authBase/api/auth/me',
+          options: _options(timeout: const Duration(seconds: 6)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          return UserModel.fromJson(Map<String, dynamic>.from(res.data as Map));
         }
       } catch (_) {}
     }
@@ -338,13 +357,13 @@ class ApiService {
   Future<List<UserModel>> listUsersAdmin({int page = 0, int size = 20}) async {
     for (final authBase in _authBaseUrls) {
       try {
-        final uri = Uri.parse('$authBase/api/auth/users?page=$page&size=$size');
-        final res = await _client
-            .get(uri, headers: _headers())
-            .timeout(const Duration(seconds: 6));
-
-        if (res.statusCode == 200) {
-          final data = jsonDecode(utf8.decode(res.bodyBytes));
+        final res = await _dio.get(
+          '$authBase/api/auth/users',
+          queryParameters: {'page': page, 'size': size},
+          options: _options(timeout: const Duration(seconds: 6)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          final data = res.data;
           final List content = data is Map
               ? (data['content'] as List? ?? [])
               : (data as List? ?? []);
@@ -360,19 +379,13 @@ class ApiService {
   Future<UserModel> updateUserRole(String userId, RoleUsuario role) async {
     for (final authBase in _authBaseUrls) {
       try {
-        final uri = Uri.parse('$authBase/api/auth/users/$userId/role');
-        final res = await _client
-            .patch(
-              uri,
-              headers: _headers(),
-              body: jsonEncode({'role': role.name}),
-            )
-            .timeout(const Duration(seconds: 6));
-
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          return UserModel.fromJson(data);
+        final res = await _dio.patch(
+          '$authBase/api/auth/users/$userId/role',
+          data: {'role': role.name},
+          options: _options(timeout: const Duration(seconds: 6)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          return UserModel.fromJson(Map<String, dynamic>.from(res.data as Map));
         }
       } catch (_) {}
     }
@@ -382,19 +395,13 @@ class ApiService {
   Future<UserModel> updateUserStatus(String userId, bool ativo) async {
     for (final authBase in _authBaseUrls) {
       try {
-        final uri = Uri.parse('$authBase/api/auth/users/$userId/status');
-        final res = await _client
-            .patch(
-              uri,
-              headers: _headers(),
-              body: jsonEncode({'ativo': ativo}),
-            )
-            .timeout(const Duration(seconds: 6));
-
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          return UserModel.fromJson(data);
+        final res = await _dio.patch(
+          '$authBase/api/auth/users/$userId/status',
+          data: {'ativo': ativo},
+          options: _options(timeout: const Duration(seconds: 6)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          return UserModel.fromJson(Map<String, dynamic>.from(res.data as Map));
         }
       } catch (_) {}
     }
@@ -415,12 +422,13 @@ class ApiService {
 
     for (final url in _itemEndpoints) {
       try {
-        final res = await _client
-            .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
+        final res = await _dio.get(
+          url,
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data is List) {
           ultimoEndpointUsado = url;
-          final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+          final list = res.data as List;
           return list
               .map((e) => ItemPertence.fromJson(Map<String, dynamic>.from(e)))
               .toList();
@@ -428,7 +436,7 @@ class ApiService {
       } catch (_) {}
     }
     throw Exception(
-      'Não foi possível buscar itens em $baseUrl/api/itens nem em $itemServiceDirectUrl/itens. Verifique se o container item-service / postgres está rodando.',
+      'Não foi possível buscar itens via Dio em $baseUrl/api/itens nem em $itemServiceDirectUrl/itens. Verifique se o container item-service / postgres está rodando.',
     );
   }
 
@@ -437,17 +445,15 @@ class ApiService {
 
     for (final url in _itemEndpoints) {
       try {
-        final res = await _client
-            .post(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode(item.toBackendJson()),
-            )
-            .timeout(const Duration(seconds: 6));
-        if (res.statusCode == 201 || res.statusCode == 200) {
+        final res = await _dio.post(
+          url,
+          data: item.toBackendJson(),
+          options: _options(timeout: const Duration(seconds: 6)),
+        );
+        if ((res.statusCode == 201 || res.statusCode == 200) &&
+            res.data != null) {
           ultimoEndpointUsado = url;
-          final map =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final map = Map<String, dynamic>.from(res.data as Map);
           return ItemPertence.fromJson(map).copyWith(
             tipoRegistro: item.tipoRegistro,
             localCustodia: item.localCustodia,
@@ -457,7 +463,7 @@ class ApiService {
       } catch (_) {}
     }
     throw Exception(
-      'Falha ao enviar POST para o item-service ($baseUrl/api/itens | $itemServiceDirectUrl/itens).',
+      'Falha ao enviar POST via Dio para o item-service ($baseUrl/api/itens | $itemServiceDirectUrl/itens).',
     );
   }
 
@@ -473,26 +479,24 @@ class ApiService {
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .patch(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode(novoStatus.name),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
+        // O endpoint `@PatchMapping("/{id}/status")` do item-service recebe `@RequestBody StatusItem` (string JSON ex: `"RESERVADO"`)
+        final res = await _dio.patch(
+          url,
+          data: '"${novoStatus.name}"',
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
           ultimoEndpointUsado = url;
-          final map =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final map = Map<String, dynamic>.from(res.data as Map);
           return ItemPertence.fromJson(map);
         }
       } catch (_) {}
     }
-    throw Exception('Falha ao atualizar status do item #$id na API');
+    throw Exception('Falha ao atualizar status do item #$id via Dio na API');
   }
 
   // ===========================================================================
-  // 4. OCORRÊNCIA SERVICE (/api/ocorrencias)
+  // 4. OCORRÊNCIA SERVICE (/api/ocorrencias) VIA DIO
   // ===========================================================================
   Future<OcorrenciaModel> criarOcorrencia({
     required String itemUuid,
@@ -506,23 +510,22 @@ class ApiService {
     Exception? lastErr;
     for (final url in urls) {
       try {
-        final res = await _client
-            .post(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode({
-                'itemId': itemUuid,
-                'justificativa': justificativa,
-              }),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 201 || res.statusCode == 200) {
-          final map =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-          return OcorrenciaModel.fromJson(map);
-        } else {
-          lastErr = Exception(_extractErrorMessage(res, 'Erro na ocorrência'));
+        final res = await _dio.post(
+          url,
+          data: {
+            'itemId': itemUuid,
+            'justificativa': justificativa,
+          },
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if ((res.statusCode == 201 || res.statusCode == 200) &&
+            res.data != null) {
+          return OcorrenciaModel.fromJson(
+            Map<String, dynamic>.from(res.data as Map),
+          );
         }
+      } on DioException catch (e) {
+        lastErr = Exception(_extractDioErrorMessage(e, 'Erro na ocorrência'));
       } catch (e) {
         lastErr = Exception(e.toString());
       }
@@ -533,22 +536,25 @@ class ApiService {
   Future<List<OcorrenciaModel>> listarMinhasOcorrencias({
     StatusOcorrencia? status,
   }) async {
-    final query = status != null
-        ? '?status=${status.name}&page=0&size=50'
-        : '?page=0&size=50';
+    final params = <String, dynamic>{
+      'page': 0,
+      'size': 50,
+      if (status != null) 'status': status.name,
+    };
     final urls = [
-      '$baseUrl/api/ocorrencias/meus$query',
-      '$ocorrenciaServiceDirectUrl/api/ocorrencias/meus$query',
+      '$baseUrl/api/ocorrencias/meus',
+      '$ocorrenciaServiceDirectUrl/api/ocorrencias/meus',
     ];
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final res = await _dio.get(
+          url,
+          queryParameters: params,
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data is Map) {
+          final data = Map<String, dynamic>.from(res.data as Map);
           final content = data['content'] as List? ?? [];
           return content
               .map(
@@ -564,22 +570,25 @@ class ApiService {
   Future<List<OcorrenciaModel>> listarTodasOcorrenciasAdmin({
     StatusOcorrencia? status,
   }) async {
-    final query = status != null
-        ? '?status=${status.name}&page=0&size=50'
-        : '?page=0&size=50';
+    final params = <String, dynamic>{
+      'page': 0,
+      'size': 50,
+      if (status != null) 'status': status.name,
+    };
     final urls = [
-      '$baseUrl/api/ocorrencias$query',
-      '$ocorrenciaServiceDirectUrl/api/ocorrencias$query',
+      '$baseUrl/api/ocorrencias',
+      '$ocorrenciaServiceDirectUrl/api/ocorrencias',
     ];
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
-          final data =
-              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final res = await _dio.get(
+          url,
+          queryParameters: params,
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data is Map) {
+          final data = Map<String, dynamic>.from(res.data as Map);
           final content = data['content'] as List? ?? [];
           return content
               .map(
@@ -602,11 +611,12 @@ class ApiService {
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+        final res = await _dio.get(
+          url,
+          options: _options(timeout: const Duration(seconds: 4)),
+        );
+        if (res.statusCode == 200 && res.data is List) {
+          final list = res.data as List;
           return list
               .map(
                 (e) => OcorrenciaHistoricoModel.fromJson(
@@ -631,18 +641,14 @@ class ApiService {
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .post(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode({
-                'observacao': observacao ?? 'Aprovada pela triagem UDESC',
-              }),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
+        final res = await _dio.post(
+          url,
+          data: {'observacao': observacao ?? 'Aprovada pela triagem UDESC'},
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
           return OcorrenciaModel.fromJson(
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+            Map<String, dynamic>.from(res.data as Map),
           );
         }
       } catch (_) {}
@@ -661,16 +667,14 @@ class ApiService {
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .post(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode({'motivo': motivo}),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
+        final res = await _dio.post(
+          url,
+          data: {'motivo': motivo},
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
           return OcorrenciaModel.fromJson(
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+            Map<String, dynamic>.from(res.data as Map),
           );
         }
       } catch (_) {}
@@ -689,19 +693,17 @@ class ApiService {
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .post(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode({
-                'observacao':
-                    observacao ?? 'Entregue presencialmente mediante documento',
-              }),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
+        final res = await _dio.post(
+          url,
+          data: {
+            'observacao':
+                observacao ?? 'Entregue presencialmente mediante documento',
+          },
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
           return OcorrenciaModel.fromJson(
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+            Map<String, dynamic>.from(res.data as Map),
           );
         }
       } catch (_) {}
@@ -720,18 +722,14 @@ class ApiService {
 
     for (final url in urls) {
       try {
-        final res = await _client
-            .post(
-              Uri.parse(url),
-              headers: _headers(),
-              body: jsonEncode({
-                'motivo': motivo ?? 'Cancelado pelo solicitante',
-              }),
-            )
-            .timeout(const Duration(seconds: 5));
-        if (res.statusCode == 200) {
+        final res = await _dio.post(
+          url,
+          data: {'motivo': motivo ?? 'Cancelado pelo solicitante'},
+          options: _options(timeout: const Duration(seconds: 5)),
+        );
+        if (res.statusCode == 200 && res.data != null) {
           return OcorrenciaModel.fromJson(
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+            Map<String, dynamic>.from(res.data as Map),
           );
         }
       } catch (_) {}
@@ -740,15 +738,18 @@ class ApiService {
   }
 
   // ===========================================================================
-  // 5. API GATEWAY ADMIN (/gateway/admin/routes e /gateway/admin/logs)
+  // 5. API GATEWAY ADMIN (/gateway/admin/routes e /gateway/admin/logs) VIA DIO
   // ===========================================================================
   Future<List<GatewayRouteModel>> listarRotasGateway() async {
-    final uri = Uri.parse('$baseUrl/gateway/admin/routes');
-    final res = await _client
-        .get(uri, headers: _headers(includeAdminKey: true))
-        .timeout(const Duration(seconds: 4));
-    if (res.statusCode == 200) {
-      final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+    final res = await _dio.get(
+      '$baseUrl/gateway/admin/routes',
+      options: _options(
+        includeAdminKey: true,
+        timeout: const Duration(seconds: 4),
+      ),
+    );
+    if (res.statusCode == 200 && res.data is List) {
+      final list = res.data as List;
       return list
           .map((e) => GatewayRouteModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
@@ -760,12 +761,16 @@ class ApiService {
     int page = 0,
     int size = 15,
   }) async {
-    final uri = Uri.parse('$baseUrl/gateway/admin/logs?page=$page&size=$size');
-    final res = await _client
-        .get(uri, headers: _headers(includeAdminKey: true))
-        .timeout(const Duration(seconds: 4));
-    if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes));
+    final res = await _dio.get(
+      '$baseUrl/gateway/admin/logs',
+      queryParameters: {'page': page, 'size': size},
+      options: _options(
+        includeAdminKey: true,
+        timeout: const Duration(seconds: 4),
+      ),
+    );
+    if (res.statusCode == 200 && res.data != null) {
+      final data = res.data;
       final List content = data is Map
           ? (data['content'] as List? ?? [])
           : (data as List? ?? []);
@@ -776,13 +781,16 @@ class ApiService {
     throw Exception('Logs do Gateway indisponíveis em $baseUrl');
   }
 
-  String _extractErrorMessage(http.Response res, String fallback) {
-    try {
-      final body = jsonDecode(utf8.decode(res.bodyBytes));
-      if (body is Map) {
-        return '${body['message'] ?? body['error'] ?? fallback} (HTTP ${res.statusCode})';
-      }
-    } catch (_) {}
-    return '$fallback (HTTP ${res.statusCode})';
+  String _extractDioErrorMessage(DioException e, String fallback) {
+    final status = e.response?.statusCode;
+    final data = e.response?.data;
+    if (data is Map) {
+      final msg = data['message'] ?? data['error'] ?? fallback;
+      return '$msg${status != null ? " (HTTP $status)" : ""}';
+    }
+    if (status != null) {
+      return '$fallback (HTTP $status)';
+    }
+    return '$fallback (${e.message ?? "sem conexão"})';
   }
 }

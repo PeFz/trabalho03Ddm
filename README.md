@@ -1,6 +1,6 @@
 # Sistema de Achados e Perdidos (UDESC CCT) — Aplicativo Mobile Flutter (100% Online)
 
-Aplicativo multiplataforma desenvolvido em **Flutter (Dart)** integrado **100% online** via REST/JSON ao ecossistema de microsserviços do repositório [`maddumuller/achados-perdidos`](https://github.com/maddumuller/achados-perdidos).
+Aplicativo multiplataforma desenvolvido em **Flutter (Dart)** utilizando o cliente HTTP **`dio` (`package:dio/dio.dart`)** com `InterceptorsWrapper` para integração **100% online** via REST/JSON ao ecossistema de microsserviços do repositório [`maddumuller/achados-perdidos`](https://github.com/maddumuller/achados-perdidos).
 
 ---
 
