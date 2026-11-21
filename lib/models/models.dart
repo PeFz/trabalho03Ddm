@@ -614,16 +614,19 @@ class GatewayLogModel {
   });
 
   factory GatewayLogModel.fromJson(Map<String, dynamic> json) {
+    final rawStatus = json['statusCode'] ?? json['status'];
+    final rawClient = json['clientId'] ?? json['userId'] ?? json['clientIp'];
+    final rawTime = json['timestamp'] ?? json['createdAt'];
     return GatewayLogModel(
       id: json['id'] is int ? json['id'] as int : 1,
       method: (json['method'] ?? 'GET').toString(),
       path: (json['path'] ?? '/api/itens').toString(),
       routeName: json['routeName']?.toString(),
-      statusCode: json['statusCode'] is int ? json['statusCode'] as int : 200,
+      statusCode: rawStatus is int ? rawStatus : 200,
       durationMs: json['durationMs'] is int ? json['durationMs'] as int : 12,
-      clientId: json['clientId']?.toString(),
+      clientId: rawClient?.toString(),
       correlationId: (json['correlationId'] ?? 'cid-udesc').toString(),
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
+      timestamp: DateTime.tryParse(rawTime?.toString() ?? '') ??
           DateTime.now(),
     );
   }

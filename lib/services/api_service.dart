@@ -21,18 +21,18 @@ class BackendEnvironment {
 
   static const List<BackendEnvironment> presets = [
     BackendEnvironment(
-      name: 'Docker Compose Local (Gateway :8080 + Itens :8081)',
-      gatewayBaseUrl: 'http://localhost:8080',
+      name: 'Docker Compose Local (Gateway [::1]:8080 / :8088 + Itens :8081)',
+      gatewayBaseUrl: 'http://[::1]:8080',
       itemDirectUrl: 'http://localhost:8081',
       ocorrenciaDirectUrl: 'http://localhost:8082',
-      authCloudDevUrl: 'https://auth-service-dev-4ru3.onrender.com',
+      authCloudDevUrl: 'http://localhost:8083',
     ),
     BackendEnvironment(
-      name: 'Android Emulador (10.0.2.2:8080 + 10.0.2.2:8081)',
-      gatewayBaseUrl: 'http://10.0.2.2:8080',
+      name: 'Android Emulador (10.0.2.2:8088 + 10.0.2.2:8081)',
+      gatewayBaseUrl: 'http://10.0.2.2:8088',
       itemDirectUrl: 'http://10.0.2.2:8081',
       ocorrenciaDirectUrl: 'http://10.0.2.2:8082',
-      authCloudDevUrl: 'https://auth-service-dev-4ru3.onrender.com',
+      authCloudDevUrl: 'http://10.0.2.2:8083',
     ),
     BackendEnvironment(
       name: 'Cloud Render DEV (auth-service-dev-4ru3.onrender.com)',
@@ -61,15 +61,15 @@ class ApiService {
   String adminKey;
   String? jwtToken;
   UserModel? currentUser;
-  String ultimoEndpointUsado = 'http://localhost:8080';
+  String ultimoEndpointUsado = 'http://[::1]:8080';
 
   late final Dio _dio;
 
   ApiService({
-    this.baseUrl = 'http://localhost:8080',
+    this.baseUrl = 'http://[::1]:8080',
     this.itemServiceDirectUrl = 'http://localhost:8081',
     this.ocorrenciaServiceDirectUrl = 'http://localhost:8082',
-    this.authRenderFallbackUrl = 'https://auth-service-dev-4ru3.onrender.com',
+    this.authRenderFallbackUrl = 'http://localhost:8083',
     this.adminKey = 'admin-dev-key',
     this.jwtToken,
     this.currentUser,
@@ -210,12 +210,32 @@ class ApiService {
   // ===========================================================================
   // 2. AUTH SERVICE (/api/auth/...) - 100% ONLINE VIA DIO
   // ===========================================================================
-  List<String> get _authBaseUrls {
-    final list = <String>[baseUrl];
-    if (baseUrl != authRenderFallbackUrl) {
-      list.add(authRenderFallbackUrl);
+  List<String> get _gatewayCandidateUrls {
+    final candidates = <String>[
+      baseUrl,
+      'http://[::1]:8080',
+      'http://localhost:8088',
+      'http://localhost:8080',
+    ];
+    final unique = <String>[];
+    for (final u in candidates) {
+      if (!unique.contains(u)) unique.add(u);
     }
-    return list;
+    return unique;
+  }
+
+  List<String> get _authBaseUrls {
+    final candidates = <String>[
+      ..._gatewayCandidateUrls,
+      'http://localhost:8083',
+      'http://[::1]:8083',
+      authRenderFallbackUrl,
+    ];
+    final unique = <String>[];
+    for (final u in candidates) {
+      if (!unique.contains(u)) unique.add(u);
+    }
+    return unique;
   }
 
   Future<({String token, UserModel user, String endpoint})> login(
@@ -232,7 +252,7 @@ class ApiService {
           options: _options(timeout: const Duration(seconds: 10)),
         );
 
-        if (res.statusCode == 200 && res.data != null) {
+        if (res.statusCode == 200 && res.data is Map) {
           final data = Map<String, dynamic>.from(res.data as Map);
           final token = (data['accessToken'] ?? '').toString();
           final userMap =
@@ -245,9 +265,14 @@ class ApiService {
         }
       } on DioException catch (e) {
         final status = e.response?.statusCode;
+        final isAuthServiceJsonError = e.response?.data is Map &&
+            status != null &&
+            status != 404 &&
+            status >= 400 &&
+            status < 500;
         final msg = _extractDioErrorMessage(e, 'Falha na autenticação em $authBase');
         lastError = Exception(msg);
-        if (status != null && status >= 400 && status < 500) {
+        if (isAuthServiceJsonError) {
           throw lastError;
         }
       } catch (e) {
@@ -257,7 +282,7 @@ class ApiService {
 
     throw lastError ??
         Exception(
-          'Não foi possível conectar ao auth-service em $baseUrl nem no Render.',
+          'Não foi possível conectar ao auth-service em $baseUrl.',
         );
   }
 
@@ -281,16 +306,21 @@ class ApiService {
         );
 
         if ((res.statusCode == 201 || res.statusCode == 200) &&
-            res.data != null) {
+            res.data is Map) {
           ultimoEndpointUsado = authBase;
           return UserModel.fromJson(Map<String, dynamic>.from(res.data as Map));
         }
       } on DioException catch (e) {
         final status = e.response?.statusCode;
+        final isAuthServiceJsonError = e.response?.data is Map &&
+            status != null &&
+            status != 404 &&
+            status >= 400 &&
+            status < 500;
         lastError = Exception(
           _extractDioErrorMessage(e, 'Erro ao cadastrar usuário'),
         );
-        if (status != null && status >= 400 && status < 500) {
+        if (isAuthServiceJsonError) {
           throw lastError;
         }
       } catch (e) {
@@ -741,18 +771,22 @@ class ApiService {
   // 5. API GATEWAY ADMIN (/gateway/admin/routes e /gateway/admin/logs) VIA DIO
   // ===========================================================================
   Future<List<GatewayRouteModel>> listarRotasGateway() async {
-    final res = await _dio.get(
-      '$baseUrl/gateway/admin/routes',
-      options: _options(
-        includeAdminKey: true,
-        timeout: const Duration(seconds: 4),
-      ),
-    );
-    if (res.statusCode == 200 && res.data is List) {
-      final list = res.data as List;
-      return list
-          .map((e) => GatewayRouteModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+    for (final gwUrl in _gatewayCandidateUrls) {
+      try {
+        final res = await _dio.get(
+          '$gwUrl/gateway/admin/routes',
+          options: _options(
+            includeAdminKey: true,
+            timeout: const Duration(seconds: 4),
+          ),
+        );
+        if (res.statusCode == 200 && res.data is List) {
+          final list = res.data as List;
+          return list
+              .map((e) => GatewayRouteModel.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+      } catch (_) {}
     }
     throw Exception('Gateway Admin indisponível em $baseUrl');
   }
@@ -761,22 +795,26 @@ class ApiService {
     int page = 0,
     int size = 15,
   }) async {
-    final res = await _dio.get(
-      '$baseUrl/gateway/admin/logs',
-      queryParameters: {'page': page, 'size': size},
-      options: _options(
-        includeAdminKey: true,
-        timeout: const Duration(seconds: 4),
-      ),
-    );
-    if (res.statusCode == 200 && res.data != null) {
-      final data = res.data;
-      final List content = data is Map
-          ? (data['content'] as List? ?? [])
-          : (data as List? ?? []);
-      return content
-          .map((e) => GatewayLogModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+    for (final gwUrl in _gatewayCandidateUrls) {
+      try {
+        final res = await _dio.get(
+          '$gwUrl/gateway/admin/logs',
+          queryParameters: {'page': page, 'size': size},
+          options: _options(
+            includeAdminKey: true,
+            timeout: const Duration(seconds: 4),
+          ),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          final data = res.data;
+          final List content = data is Map
+              ? (data['content'] as List? ?? [])
+              : (data as List? ?? []);
+          return content
+              .map((e) => GatewayLogModel.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+      } catch (_) {}
     }
     throw Exception('Logs do Gateway indisponíveis em $baseUrl');
   }
