@@ -97,6 +97,7 @@ class _OcorrenciasScreenState extends State<OcorrenciasScreen> {
           children: [
             UdescHeader(
               subtitulo: 'Ocorrências',
+              usuarioLogado: widget.controller.usuarioAtual,
               onProfileTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(

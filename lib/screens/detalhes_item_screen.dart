@@ -202,6 +202,7 @@ class _DetalhesItemScreenState extends State<DetalhesItemScreen> {
                 UdescHeader(
                   subtitulo: 'Detalhes Do Item',
                   mostrarVoltar: true,
+                  usuarioLogado: widget.controller.usuarioAtual,
                   onProfileTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(

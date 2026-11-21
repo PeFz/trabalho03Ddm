@@ -4,36 +4,52 @@ import 'package:achados_perdidos_udesc/main.dart';
 import 'package:achados_perdidos_udesc/services/app_controller.dart';
 
 void main() {
-  testWidgets('Renderiza as telas do Sistema de Achados e Perdidos UDESC',
+  testWidgets(
+      'Renderiza a Tela de Login (Aluno Peracio Zacchi vs Admin) e as telas online',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 1400));
-    final controller = AppController();
-    await tester.pumpWidget(AchadosPerdidosUdescApp(controller: controller));
+
+    // 1. Verifica a Tela Inicial de Login dedicada (Peracio Zacchi vs Admin)
+    final loginController = AppController(iniciarAutenticadoParaTeste: false);
+    await tester.pumpWidget(
+      AchadosPerdidosUdescApp(controller: loginController),
+    );
     await tester.pumpAndSettle();
 
-    // 1. Verifica Tela 1: Catálogo de Pertences
-    expect(find.text('Explorar Pertences'), findsOneWidget);
+    expect(find.text('Peracio Zacchi'), findsOneWidget);
     expect(
-      find.text('Calculadora Científica Casio fx-82MS'),
+      find.text('Entrar como Aluno (Peracio Zacchi)'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Entrar como Administrador (Triagem)'),
       findsOneWidget,
     );
 
-    // 2. Navega para Tela 2: Cadastrar Pertence
-    controller.selecionarAba(1);
+    // 2. Verifica as telas após autenticado
+    final authController = AppController(iniciarAutenticadoParaTeste: true);
+    await tester.pumpWidget(
+      AchadosPerdidosUdescApp(controller: authController),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Explorar Pertences'), findsOneWidget);
+
+    // 3. Navega para Tela de Cadastro Online (sem rascunho offline)
+    authController.selecionarAba(1);
     await tester.pumpAndSettle();
     expect(find.text('Cadastrar Pertence'), findsOneWidget);
-    expect(find.text('Salvar rascunho offline'), findsOneWidget);
+    expect(find.text('Publicar Pertence na API'), findsOneWidget);
 
-    // 3. Navega para Tela 4: Minhas Ocorrências
-    controller.selecionarAba(2);
+    // 4. Navega para Tela de Ocorrências
+    authController.selecionarAba(2);
     await tester.pumpAndSettle();
     expect(find.text('Minhas Ocorrências'), findsOneWidget);
-    expect(find.text('Ver Código de Retirada (Voucher)'), findsOneWidget);
 
-    // 4. Navega para Tela 5: Ajustes / Cache / Triagem
-    controller.selecionarAba(3);
+    // 5. Navega para Tela de Perfil & Triagem (Peracio Zacchi / Admin)
+    authController.selecionarAba(3);
     await tester.pumpAndSettle();
-    expect(find.text('Sincronização & Offline'), findsOneWidget);
+    expect(find.text('Conexão com Backend & API'), findsOneWidget);
     expect(find.text('Aprovações Pendentes'), findsOneWidget);
   });
 }

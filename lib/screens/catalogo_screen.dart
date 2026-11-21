@@ -212,11 +212,13 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
         final filtroStatus = widget.controller.filtroStatus;
         final temFiltroExtra = widget.controller.filtroCategoria != null ||
             widget.controller.filtroTipoRegistro != null;
+        final erroApi = widget.controller.erroApi;
 
         return Column(
           children: [
             UdescHeader(
               subtitulo: 'Catálogo',
+              usuarioLogado: widget.controller.usuarioAtual,
               onProfileTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -233,7 +235,6 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
                   children: [
-                    // Título e Subtítulo (Protótipo 1)
                     const Text(
                       'Explorar Pertences',
                       style: TextStyle(
@@ -245,16 +246,106 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Achados e perdidos no campus universitário',
+                      'Achados e perdidos no campus universitário (100% Online)',
                       style: TextStyle(
                         fontSize: 14.5,
                         color: UdescColors.textSecondary,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
 
-                    // Barra de Busca Arredondada com Ícone de Filtro (Protótipo 1)
+                    // Barra de Status da API Online
+                    if (erroApi != null)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: UdescColors.redBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: UdescColors.redDot.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(
+                                  Icons.cloud_off_rounded,
+                                  color: UdescColors.redText,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'API de Itens (item-service) não respondeu',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: UdescColors.redText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              erroApi,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: UdescColors.redText,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: UdescColors.redText,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  onPressed: () => widget.controller
+                                      .sincronizarComBackend(),
+                                  icon: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Tentar Reconectar',
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => AuthAdminScreen(
+                                          controller: widget.controller,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: const Text(
+                                    'Configurar URL da API',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // Barra de Busca Arredondada com Ícone de Filtro
                     Container(
                       decoration: BoxDecoration(
                         color: const Color(0xFFEEF3FA),
@@ -385,11 +476,11 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                     ],
                     const SizedBox(height: 16),
 
-                    // ListView de Cards de Pertences (Protótipo 1)
+                    // ListView de Cards de Pertences vindos do Backend
                     if (itens.isEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          vertical: 48,
+                          vertical: 42,
                           horizontal: 20,
                         ),
                         decoration: BoxDecoration(
@@ -400,36 +491,79 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                         child: Column(
                           children: [
                             Icon(
-                              Icons.search_off_rounded,
+                              Icons.cloud_sync_rounded,
                               size: 48,
                               color: Colors.blueGrey.shade300,
                             ),
                             const SizedBox(height: 12),
-                            const Text(
-                              'Nenhum pertence encontrado com este filtro',
-                              style: TextStyle(
+                            Text(
+                              widget.controller.todosItens.isEmpty
+                                  ? 'Nenhum pertence retornado pela API (${widget.controller.api.baseUrl})'
+                                  : 'Nenhum pertence encontrado com este filtro',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: UdescColors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'Tente limpar os filtros ou cadastre um novo objeto.',
+                            Text(
+                              widget.controller.todosItens.isEmpty
+                                  ? 'Certifique-se de que o backend Docker Compose está ativo ou clique abaixo para popular o banco PostgreSQL via POST /itens.'
+                                  : 'Tente limpar os filtros ou cadastre um novo objeto.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 13,
                                 color: UdescColors.textMuted,
                               ),
                             ),
                             const SizedBox(height: 14),
-                            OutlinedButton(
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                widget.controller.limparFiltros();
-                              },
-                              child: const Text('Mostrar Todos'),
-                            ),
+                            if (widget.controller.todosItens.isEmpty)
+                              ElevatedButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    final qtd = await widget.controller
+                                        .popularBancoBackendComItensUdesc();
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '$qtd itens enviados via POST para o PostgreSQL da API!',
+                                        ),
+                                        backgroundColor: UdescColors.greenText,
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          e
+                                              .toString()
+                                              .replaceFirst('Exception: ', ''),
+                                        ),
+                                        backgroundColor: UdescColors.redDot,
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.cloud_upload_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Popular Banco da API (POST /itens)',
+                                ),
+                              )
+                            else
+                              OutlinedButton(
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  widget.controller.limparFiltros();
+                                },
+                                child: const Text('Mostrar Todos'),
+                              ),
                           ],
                         ),
                       )
@@ -478,7 +612,6 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    // Thumbnail (Protótipo 1)
                                     ItemImageWidget(
                                       imageKey: item.imageKey,
                                       width: 78,
@@ -486,7 +619,6 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                                       borderRadius: 14,
                                     ),
                                     const SizedBox(width: 14),
-                                    // Conteúdo central
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
@@ -554,7 +686,6 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    // Ícone à direita (seta '>' ou check '✓' para Devolvido conforme Protótipo 1)
                                     if (isDevolvido)
                                       Icon(
                                         Icons.check_circle_outline_rounded,

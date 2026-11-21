@@ -10,21 +10,6 @@ class AjustesScreen extends StatelessWidget {
 
   const AjustesScreen({super.key, required this.controller});
 
-  IconData _iconeRascunho(String key) {
-    switch (key) {
-      case 'guardachuva':
-        return Icons.umbrella_outlined;
-      case 'caderno':
-        return Icons.menu_book_outlined;
-      case 'calculadora':
-        return Icons.calculate_outlined;
-      case 'mochila':
-        return Icons.backpack_outlined;
-      default:
-        return Icons.inventory_2_outlined;
-    }
-  }
-
   Future<void> _recusarSolicitacaoDialog(
     BuildContext context,
     OcorrenciaModel oc,
@@ -89,7 +74,7 @@ class AjustesScreen extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Solicitação ${oc.codigoCurto} recusada. Evento `ocorrencia.cancelada` restaurou o item para Disponível!',
+              'Solicitação ${oc.codigoCurto} recusada. Status do item restaurado para DISPONIVEL na API!',
             ),
             backgroundColor: UdescColors.redText,
             behavior: SnackBarBehavior.floating,
@@ -113,13 +98,14 @@ class AjustesScreen extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final user = controller.usuarioAtual;
-        final rascunhos = controller.rascunhos;
+        final isAdmin = user.isAdmin;
         final pendentes = controller.ocorrenciasPendentesTriagem;
 
         return Column(
           children: [
             UdescHeader(
-              subtitulo: 'Ajustes / Cache',
+              subtitulo: 'Perfil & Triagem',
+              usuarioLogado: user,
               onProfileTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -132,105 +118,224 @@ class AjustesScreen extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 36),
                 children: [
-                  // Cabeçalho do Perfil (Protótipo 5: LM | Lucas Menezes | Matrícula: 2021004921 • Servidor CCT | Joinville)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              AuthAdminScreen(controller: controller),
-                        ),
-                      );
-                    },
-                    child: Row(
+                  // ===========================================================
+                  // CABEÇALHO DO PERFIL LOGADO (ALUNO PERACIO ZACCHI vs ADMIN)
+                  // ===========================================================
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isAdmin
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFFBFDBFE),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Column(
                       children: [
-                        Stack(
+                        Row(
                           children: [
-                            Container(
-                              width: 54,
-                              height: 54,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFDBEAFE),
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                user.iniciais,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: UdescColors.primaryBlue,
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              right: 2,
-                              bottom: 2,
-                              child: Container(
-                                width: 13,
-                                height: 13,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF059669),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 2,
+                            Stack(
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: isAdmin
+                                        ? const Color(0xFFFEF3C7)
+                                        : const Color(0xFFDBEAFE),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    user.iniciais,
+                                    style: TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w900,
+                                      color: isAdmin
+                                          ? const Color(0xFFB45309)
+                                          : UdescColors.primaryBlue,
+                                    ),
                                   ),
                                 ),
+                                Positioned(
+                                  right: 2,
+                                  bottom: 2,
+                                  child: Container(
+                                    width: 14,
+                                    height: 14,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF059669),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isAdmin
+                                          ? const Color(0xFFFEF3C7)
+                                          : const Color(0xFFDBEAFE),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      isAdmin
+                                          ? 'PERFIL ADMINISTRADOR (ADMIN)'
+                                          : 'PERFIL ALUNO (USER)',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: isAdmin
+                                            ? const Color(0xFFB45309)
+                                            : UdescColors.primaryBlue,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    user.nome,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: UdescColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Matrícula: ${user.matricula} • ${user.vinculo}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: UdescColors.textSecondary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  Text(
+                                    user.email,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: UdescColors.textMuted,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.nome,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: UdescColors.textPrimary,
+                        const SizedBox(height: 14),
+                        const Divider(height: 1),
+                        const SizedBox(height: 12),
+
+                        // Botões claros para Alternar entre Aluno (Peracio Zacchi) e Admin ou Sair
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: isAdmin
+                                      ? UdescColors.primaryBlue
+                                      : const Color(0xFF0F172A),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 11,
+                                    horizontal: 12,
+                                  ),
+                                ),
+                                onPressed: controller.sincronizando
+                                    ? null
+                                    : () async {
+                                        try {
+                                          final msg = await controller
+                                              .alternarPerfilAlunoAdmin();
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(msg),
+                                              backgroundColor:
+                                                  UdescColors.greenText,
+                                              behavior:
+                                                  SnackBarBehavior.floating,
+                                            ),
+                                          );
+                                        } catch (e) {
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                e.toString().replaceFirst(
+                                                      'Exception: ',
+                                                      '',
+                                                    ),
+                                              ),
+                                              backgroundColor:
+                                                  UdescColors.redDot,
+                                            ),
+                                          );
+                                        }
+                                      },
+                                icon: Icon(
+                                  isAdmin
+                                      ? Icons.school_rounded
+                                      : Icons.admin_panel_settings_rounded,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  isAdmin
+                                      ? 'Mudar p/ Aluno (Peracio Zacchi)'
+                                      : 'Mudar p/ Admin (Triagem)',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Matrícula: ${user.matricula} • ${user.vinculo}',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: UdescColors.textSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE0ECFF),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            user.campus,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: UdescColors.primaryBlue,
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: UdescColors.redText,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed: controller.realizarLogout,
+                              icon: const Icon(Icons.logout_rounded, size: 17),
+                              label: const Text(
+                                'Sair',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 18),
 
-                  // 3 Cards de Resumo (Protótipo 5: 3 Cadastrados | 2 Em Análise | 5 Devoluções)
+                  // 3 Cards de Resumo em Tempo Real da API
                   Row(
                     children: [
                       Expanded(
@@ -260,13 +365,15 @@ class AjustesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 22),
 
-                  // Seção: Sincronização & Offline + Badge "• Nuvem Ativa" (Protótipo 5)
+                  // ===========================================================
+                  // SEÇÃO: INTEGRAÇÃO ONLINE COM OS MICROSSERVIÇOS (API)
+                  // ===========================================================
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Expanded(
                         child: Text(
-                          'Sincronização & Offline',
+                          'Conexão com Backend & API',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 17,
@@ -282,7 +389,9 @@ class AjustesScreen extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFD1FAE5),
+                          color: controller.erroApi == null
+                              ? const Color(0xFFD1FAE5)
+                              : UdescColors.redBg,
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(
@@ -291,20 +400,24 @@ class AjustesScreen extends StatelessWidget {
                             Container(
                               width: 6.5,
                               height: 6.5,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF059669),
+                              decoration: BoxDecoration(
+                                color: controller.erroApi == null
+                                    ? const Color(0xFF059669)
+                                    : UdescColors.redDot,
                                 shape: BoxShape.circle,
                               ),
                             ),
                             const SizedBox(width: 5),
                             Text(
-                              controller.nuvemAtiva
-                                  ? 'Nuvem Ativa'
-                                  : 'Cache Ativo',
-                              style: const TextStyle(
+                              controller.erroApi == null
+                                  ? '100% Online'
+                                  : 'Verificar API',
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF047857),
+                                color: controller.erroApi == null
+                                    ? const Color(0xFF047857)
+                                    : UdescColors.redText,
                               ),
                             ),
                           ],
@@ -314,7 +427,6 @@ class AjustesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // Card de Rascunhos no Dispositivo (Protótipo 5)
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -335,7 +447,7 @@ class AjustesScreen extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(
-                                Icons.cloud_upload_outlined,
+                                Icons.cloud_done_outlined,
                                 color: UdescColors.primaryBlue,
                                 size: 20,
                               ),
@@ -346,18 +458,18 @@ class AjustesScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${rascunhos.length} rascunhos no dispositivo',
+                                    'Gateway / API: ${controller.api.baseUrl}',
                                     style: const TextStyle(
-                                      fontSize: 14.5,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.w800,
                                       color: UdescColors.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  const Text(
-                                    'Prontos para subir aos servidores UDESC',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
+                                  Text(
+                                    controller.statusConexaoTexto,
+                                    style: const TextStyle(
+                                      fontSize: 12,
                                       color: UdescColors.textSecondary,
                                     ),
                                   ),
@@ -366,77 +478,14 @@ class AjustesScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (rascunhos.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          ...rascunhos.map(
-                            (r) => Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 11,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF3F7FC),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      _iconeRascunho(r.imageKey),
-                                      color: UdescColors.textSecondary,
-                                      size: 20,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            r.nome,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w800,
-                                              color: UdescColors.textPrimary,
-                                            ),
-                                          ),
-                                          Text(
-                                            r.criadoHaTexto,
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: UdescColors.textMuted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Remover rascunho',
-                                      constraints: const BoxConstraints(),
-                                      padding: EdgeInsets.zero,
-                                      onPressed: () =>
-                                          controller.removerRascunho(r.id),
-                                      icon: Icon(
-                                        Icons.cloud_done_outlined,
-                                        size: 20,
-                                        color: Colors.blueGrey.shade300,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
                           child: TextButton.icon(
                             style: TextButton.styleFrom(
                               backgroundColor: const Color(0xFFDCE8FC),
                               foregroundColor: UdescColors.primaryBlue,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -444,29 +493,19 @@ class AjustesScreen extends StatelessWidget {
                             onPressed: controller.sincronizando
                                 ? null
                                 : () async {
-                                    if (rascunhos.isEmpty) {
-                                      await controller.sincronizarComBackend();
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Catálogo e ocorrências sincronizados com o servidor!',
-                                          ),
-                                          behavior: SnackBarBehavior.floating,
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    final qtd = await controller
-                                        .sincronizarRascunhosAgora();
+                                    final ok = await controller
+                                        .sincronizarComBackend();
                                     if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                          '$qtd rascunho(s) enviados para o Catálogo UDESC com sucesso!',
+                                          ok
+                                              ? 'Dados atualizados diretamente dos microsserviços!'
+                                              : 'Não foi possível conectar em ${controller.api.baseUrl}',
                                         ),
-                                        backgroundColor: UdescColors.greenText,
+                                        backgroundColor: ok
+                                            ? UdescColors.greenText
+                                            : UdescColors.redDot,
                                         behavior: SnackBarBehavior.floating,
                                       ),
                                     );
@@ -480,11 +519,9 @@ class AjustesScreen extends StatelessWidget {
                                     ),
                                   )
                                 : const Icon(Icons.sync_rounded, size: 19),
-                            label: Text(
-                              rascunhos.isEmpty
-                                  ? 'Sincronizar com Servidor Agora'
-                                  : 'Sincronizar Rascunhos Agora',
-                              style: const TextStyle(
+                            label: const Text(
+                              'Recarregar Dados do Backend Agora',
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -496,7 +533,9 @@ class AjustesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 22),
 
-                  // Seção: Aprovações Pendentes + Perfil Triagem (Protótipo 5)
+                  // ===========================================================
+                  // SEÇÃO: APROVAÇÕES PENDENTES (TRIAGEM ADMINISTRATIVA)
+                  // ===========================================================
                   Row(
                     children: [
                       const Flexible(
@@ -530,17 +569,61 @@ class AjustesScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        'Perfil Triagem',
+                      Text(
+                        isAdmin ? 'Modo Admin Ativo' : 'Exige Perfil Admin',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: UdescColors.textSecondary,
+                          color: isAdmin
+                              ? UdescColors.greenText
+                              : UdescColors.amberText,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
+
+                  if (!isAdmin)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_person_outlined,
+                            color: Color(0xFFB45309),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Você está logado como Aluno (Peracio Zacchi). Para aprovar ou recusar solicitações na triagem, mude para o perfil Administrador.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xFF92400E),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                controller.alternarPerfilAlunoAdmin(),
+                            child: const Text(
+                              'Virar Admin',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   if (pendentes.isEmpty)
                     Container(
@@ -596,7 +679,7 @@ class AjustesScreen extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: const Icon(
-                                      Icons.calculate_outlined,
+                                      Icons.inventory_2_outlined,
                                       color: UdescColors.primaryBlue,
                                       size: 22,
                                     ),
@@ -713,11 +796,12 @@ class AjustesScreen extends StatelessWidget {
                                               BorderRadius.circular(14),
                                         ),
                                       ),
-                                      onPressed: () =>
-                                          _recusarSolicitacaoDialog(
-                                        context,
-                                        oc,
-                                      ),
+                                      onPressed: isAdmin
+                                          ? () => _recusarSolicitacaoDialog(
+                                                context,
+                                                oc,
+                                              )
+                                          : null,
                                       icon: const Icon(
                                         Icons.close_rounded,
                                         size: 18,
@@ -746,22 +830,27 @@ class AjustesScreen extends StatelessWidget {
                                               BorderRadius.circular(14),
                                         ),
                                       ),
-                                      onPressed: () async {
-                                        await controller
-                                            .aprovarOcorrenciaAdmin(oc.id);
-                                        if (!context.mounted) return;
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'Retirada ${oc.codigoCurto} aprovada! Voucher liberado para o aluno.',
-                                            ),
-                                            backgroundColor:
-                                                UdescColors.greenText,
-                                            behavior: SnackBarBehavior.floating,
-                                          ),
-                                        );
-                                      },
+                                      onPressed: isAdmin
+                                          ? () async {
+                                              await controller
+                                                  .aprovarOcorrenciaAdmin(
+                                                oc.id,
+                                              );
+                                              if (!context.mounted) return;
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Retirada ${oc.codigoCurto} aprovada! Voucher liberado para ${oc.solicitanteNome}.',
+                                                  ),
+                                                  backgroundColor:
+                                                      UdescColors.greenText,
+                                                  behavior:
+                                                      SnackBarBehavior.floating,
+                                                ),
+                                              );
+                                            }
+                                          : null,
                                       icon: const Icon(
                                         Icons.check_rounded,
                                         size: 18,
@@ -784,9 +873,9 @@ class AjustesScreen extends StatelessWidget {
 
                   const SizedBox(height: 18),
 
-                  // Seção: Preferências (Protótipo 5)
+                  // Seção: Preferências e Administração de Endpoints
                   const Text(
-                    'Preferências',
+                    'Preferências & Administração da API',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -840,72 +929,6 @@ class AjustesScreen extends StatelessWidget {
                           padding: EdgeInsets.symmetric(vertical: 12),
                           child: Divider(height: 1),
                         ),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Armazenamento Temporário',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                      color: UdescColors.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${controller.cacheMb.toStringAsFixed(1)} MB em fotos e dados locais',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: UdescColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                backgroundColor: const Color(0xFFEBF2FC),
-                                foregroundColor: UdescColors.textPrimary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 10,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              onPressed: () async {
-                                await controller.limparCacheTemporario();
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Cache temporário otimizado com sucesso!',
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              },
-                              child: const Text(
-                                'Limpar\nCache',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Divider(height: 1),
-                        ),
-                        // Acesso ao Painel de Microsserviços, Auth JWT & API Gateway
                         Material(
                           color: Colors.transparent,
                           child: ListTile(
@@ -924,7 +947,7 @@ class AjustesScreen extends StatelessWidget {
                               ),
                             ),
                             title: const Text(
-                              'Endpoints, JWT Auth & API Gateway',
+                              'Endpoints, Usuários JWT & API Gateway',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
@@ -932,7 +955,7 @@ class AjustesScreen extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              'Conectado a: ${controller.api.baseUrl}',
+                              'Endpoint ativo: ${controller.api.baseUrl}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -956,7 +979,6 @@ class AjustesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 22),
 
-                  // Rodapé Institucional (Protótipo 5)
                   const Center(
                     child: Column(
                       children: [
@@ -971,7 +993,7 @@ class AjustesScreen extends StatelessWidget {
                         ),
                         SizedBox(height: 3),
                         Text(
-                          'Versão 2.4.0 (PWA Offline-First)',
+                          'Integração REST 100% Online • Microsserviços UDESC',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 11.5,

@@ -22,28 +22,32 @@ class BackendEnvironment {
 
   static const List<BackendEnvironment> presets = [
     BackendEnvironment(
-      name: 'Docker Compose Local (Gateway :8080)',
+      name: 'Docker Compose Local (Gateway :8080 + Itens :8081)',
       gatewayBaseUrl: 'http://localhost:8080',
       itemDirectUrl: 'http://localhost:8081',
       ocorrenciaDirectUrl: 'http://localhost:8082',
+      authCloudDevUrl: 'https://auth-service-dev-4ru3.onrender.com',
     ),
     BackendEnvironment(
-      name: 'Android Emulador (10.0.2.2:8080)',
+      name: 'Android Emulador (10.0.2.2:8080 + 10.0.2.2:8081)',
       gatewayBaseUrl: 'http://10.0.2.2:8080',
       itemDirectUrl: 'http://10.0.2.2:8081',
       ocorrenciaDirectUrl: 'http://10.0.2.2:8082',
+      authCloudDevUrl: 'https://auth-service-dev-4ru3.onrender.com',
     ),
     BackendEnvironment(
-      name: 'Cloud Render DEV (auth-service-dev-4ru3)',
+      name: 'Cloud Render DEV (auth-service-dev-4ru3.onrender.com)',
       gatewayBaseUrl: 'https://auth-service-dev-4ru3.onrender.com',
       itemDirectUrl: 'http://localhost:8081',
       ocorrenciaDirectUrl: 'http://localhost:8082',
+      authCloudDevUrl: 'https://auth-service-dev-4ru3.onrender.com',
     ),
     BackendEnvironment(
-      name: 'Cloud Render HOMOL (auth-service-homol-1hvy)',
+      name: 'Cloud Render HOMOL (auth-service-homol-1hvy.onrender.com)',
       gatewayBaseUrl: 'https://auth-service-homol-1hvy.onrender.com',
       itemDirectUrl: 'http://localhost:8081',
       ocorrenciaDirectUrl: 'http://localhost:8082',
+      authCloudDevUrl: 'https://auth-service-homol-1hvy.onrender.com',
     ),
   ];
 }
@@ -52,9 +56,11 @@ class ApiService {
   String baseUrl;
   String itemServiceDirectUrl;
   String ocorrenciaServiceDirectUrl;
+  String authRenderFallbackUrl;
   String adminKey;
   String? jwtToken;
   UserModel? currentUser;
+  String ultimoEndpointUsado = 'http://localhost:8080';
 
   final http.Client _client;
 
@@ -62,11 +68,20 @@ class ApiService {
     this.baseUrl = 'http://localhost:8080',
     this.itemServiceDirectUrl = 'http://localhost:8081',
     this.ocorrenciaServiceDirectUrl = 'http://localhost:8082',
+    this.authRenderFallbackUrl = 'https://auth-service-dev-4ru3.onrender.com',
     this.adminKey = 'admin-dev-key',
     this.jwtToken,
     this.currentUser,
     http.Client? client,
   }) : _client = client ?? http.Client();
+
+  void aplicarPreset(BackendEnvironment env) {
+    baseUrl = env.gatewayBaseUrl;
+    itemServiceDirectUrl = env.itemDirectUrl;
+    ocorrenciaServiceDirectUrl = env.ocorrenciaDirectUrl;
+    authRenderFallbackUrl = env.authCloudDevUrl;
+    adminKey = env.adminKey;
+  }
 
   Map<String, String> _headers({bool includeAdminKey = false}) {
     final headers = <String, String>{
@@ -87,55 +102,138 @@ class ApiService {
   }
 
   // ===========================================================================
-  // 1. HEALTH CHECK (/actuator/health)
+  // 1. HEALTH CHECK & AUTO-CORREÇÃO DE ROTA DO GATEWAY (/actuator/health)
   // ===========================================================================
-  Future<bool> checkHealth() async {
+  Future<({bool gatewayUp, bool itemServiceUp, bool authServiceUp})>
+      verificarStatusServicos() async {
+    bool gatewayUp = false;
+    bool itemUp = false;
+    bool authUp = false;
+
     try {
-      final uri = Uri.parse('$baseUrl/actuator/health');
       final res = await _client
-          .get(uri, headers: _headers())
+          .get(Uri.parse('$baseUrl/actuator/health'), headers: _headers())
           .timeout(const Duration(seconds: 4));
-      return res.statusCode >= 200 && res.statusCode < 300;
-    } catch (_) {
-      // Tenta também o item-service direto se o gateway não responder
+      gatewayUp = res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {}
+
+    try {
+      final res = await _client
+          .get(Uri.parse('$itemServiceDirectUrl/actuator/health'))
+          .timeout(const Duration(seconds: 3));
+      itemUp = res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {}
+
+    if (gatewayUp) {
+      authUp = true;
+      await _garantirRotaItensNoGateway();
+    } else {
       try {
-        final uri = Uri.parse('$itemServiceDirectUrl/actuator/health');
         final res = await _client
-            .get(uri)
-            .timeout(const Duration(seconds: 3));
-        return res.statusCode >= 200 && res.statusCode < 300;
-      } catch (_) {
-        return false;
-      }
+            .get(Uri.parse('$authRenderFallbackUrl/actuator/health'))
+            .timeout(const Duration(seconds: 6));
+        authUp = res.statusCode >= 200 && res.statusCode < 300;
+      } catch (_) {}
     }
+
+    return (
+      gatewayUp: gatewayUp,
+      itemServiceUp: itemUp || gatewayUp,
+      authServiceUp: authUp,
+    );
+  }
+
+  /// No repositório `achados-perdidos`, o `DataSeeder` do `api-gateway` cria a rota
+  /// `/api/itens` com `stripPrefix: false`, enquanto o `ItemController` do `item-service`
+  /// mapeia `@RequestMapping("/itens")`. Este método ajusta automaticamente a rota no
+  /// Gateway via `PUT /gateway/admin/routes/{id}` para que `/api/itens` funcione pelo Gateway!
+  Future<void> _garantirRotaItensNoGateway() async {
+    try {
+      final rotas = await listarRotasGateway();
+      for (final r in rotas) {
+        if (r.name == 'itens' && !r.stripPrefix) {
+          final target = r.targetUrl.endsWith('/itens')
+              ? r.targetUrl
+              : '${r.targetUrl}/itens';
+          await _client
+              .put(
+                Uri.parse('$baseUrl/gateway/admin/routes/${r.id}'),
+                headers: _headers(includeAdminKey: true),
+                body: jsonEncode({
+                  'name': 'itens',
+                  'pathPrefix': '/api/itens',
+                  'targetUrl': target,
+                  'stripPrefix': true,
+                  'requiresAuth': r.requiresAuth,
+                  'requiredRole': r.requiredRole,
+                  'rateLimitPerMinute': r.rateLimitPerMinute,
+                  'enabled': true,
+                }),
+              )
+              .timeout(const Duration(seconds: 3));
+        }
+      }
+    } catch (_) {}
   }
 
   // ===========================================================================
-  // 2. AUTH SERVICE (/api/auth/...)
+  // 2. AUTH SERVICE (/api/auth/...) - 100% ONLINE (Gateway Local ou Render Cloud)
   // ===========================================================================
-  Future<({String token, UserModel user})> login(
+  List<String> get _authBaseUrls {
+    final list = <String>[baseUrl];
+    if (baseUrl != authRenderFallbackUrl) {
+      list.add(authRenderFallbackUrl);
+    }
+    return list;
+  }
+
+  Future<({String token, UserModel user, String endpoint})> login(
     String email,
     String senha,
   ) async {
-    final uri = Uri.parse('$baseUrl/api/auth/login');
-    final res = await _client
-        .post(
-          uri,
-          headers: _headers(),
-          body: jsonEncode({'email': email.trim(), 'senha': senha}),
-        )
-        .timeout(const Duration(seconds: 6));
+    Exception? lastError;
 
-    if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      final token = (data['accessToken'] ?? '').toString();
-      final userMap = Map<String, dynamic>.from(data['user'] as Map? ?? {});
-      final user = UserModel.fromJson(userMap);
-      jwtToken = token;
-      currentUser = user;
-      return (token: token, user: user);
+    for (final authBase in _authBaseUrls) {
+      final uri = Uri.parse('$authBase/api/auth/login');
+      try {
+        final res = await _client
+            .post(
+              uri,
+              headers: _headers(),
+              body: jsonEncode({'email': email.trim(), 'senha': senha}),
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (res.statusCode == 200) {
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final token = (data['accessToken'] ?? '').toString();
+          final userMap =
+              Map<String, dynamic>.from(data['user'] as Map? ?? {});
+          final user = UserModel.fromJson(userMap);
+          jwtToken = token;
+          currentUser = user;
+          ultimoEndpointUsado = authBase;
+          return (token: token, user: user, endpoint: authBase);
+        } else {
+          lastError = Exception(
+            _extractErrorMessage(res, 'Credenciais inválidas em $authBase'),
+          );
+          // Se o servidor respondeu 401/403/423, não é erro de rede
+          throw lastError;
+        }
+      } on http.ClientException catch (e) {
+        lastError = Exception('Sem conexão com $authBase (${e.message})');
+      } catch (e) {
+        if (e.toString().contains('HTTP 4')) rethrow;
+        lastError = Exception('Falha ao conectar em $authBase: $e');
+      }
     }
-    throw Exception(_extractErrorMessage(res, 'Falha na autenticação'));
+
+    throw lastError ??
+        Exception(
+          'Não foi possível conectar ao auth-service em $baseUrl nem no Render.',
+        );
   }
 
   Future<UserModel> register({
@@ -143,145 +241,201 @@ class ApiService {
     required String email,
     required String senha,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/auth/register');
-    final res = await _client
-        .post(
-          uri,
-          headers: _headers(),
-          body: jsonEncode({
-            'nome': nome.trim(),
-            'email': email.trim(),
-            'senha': senha,
-          }),
-        )
-        .timeout(const Duration(seconds: 6));
+    Exception? lastError;
 
-    if (res.statusCode == 201 || res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      return UserModel.fromJson(data);
+    for (final authBase in _authBaseUrls) {
+      final uri = Uri.parse('$authBase/api/auth/register');
+      try {
+        final res = await _client
+            .post(
+              uri,
+              headers: _headers(),
+              body: jsonEncode({
+                'nome': nome.trim(),
+                'email': email.trim(),
+                'senha': senha,
+              }),
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (res.statusCode == 201 || res.statusCode == 200) {
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          ultimoEndpointUsado = authBase;
+          return UserModel.fromJson(data);
+        } else {
+          throw Exception(
+            _extractErrorMessage(res, 'Erro ao cadastrar usuário'),
+          );
+        }
+      } catch (e) {
+        if (e.toString().contains('HTTP 4')) rethrow;
+        lastError = Exception(e.toString());
+      }
     }
-    throw Exception(_extractErrorMessage(res, 'Erro ao cadastrar usuário'));
+    throw lastError ?? Exception('Erro ao conectar ao auth-service');
+  }
+
+  /// Faz login como o Aluno **Peracio Zacchi** (`peracio.zacchi@edu.udesc.br`).
+  /// Caso o banco do `auth-service` tenha acabado de subir e ainda não possua o registro
+  /// de Peracio Zacchi, executa `POST /api/auth/register` automaticamente na API e em seguida
+  /// `POST /api/auth/login` para obter o JWT oficial assinado pelo backend!
+  Future<({String token, UserModel user, String endpoint})>
+      loginOuRegistrarAlunoPeracio({
+    String email = 'peracio.zacchi@edu.udesc.br',
+    String senha = 'Peracio@1234',
+    String nome = 'Peracio Zacchi',
+  }) async {
+    try {
+      final res = await login(email, senha);
+      final userComVinculo = res.user.copyWith(
+        nome: nome,
+        matricula: '2023104921',
+        vinculo: 'Aluno • Eng. de Software CCT',
+      );
+      currentUser = userComVinculo;
+      return (
+        token: res.token,
+        user: userComVinculo,
+        endpoint: res.endpoint,
+      );
+    } catch (_) {
+      // Cadastra Peracio Zacchi no auth-service e faz login em seguida
+      await register(nome: nome, email: email, senha: senha);
+      final res = await login(email, senha);
+      final userComVinculo = res.user.copyWith(
+        nome: nome,
+        matricula: '2023104921',
+        vinculo: 'Aluno • Eng. de Software CCT',
+      );
+      currentUser = userComVinculo;
+      return (
+        token: res.token,
+        user: userComVinculo,
+        endpoint: res.endpoint,
+      );
+    }
   }
 
   Future<UserModel> getMe() async {
-    final uri = Uri.parse('$baseUrl/api/auth/me');
-    final res = await _client
-        .get(uri, headers: _headers())
-        .timeout(const Duration(seconds: 5));
+    for (final authBase in _authBaseUrls) {
+      try {
+        final uri = Uri.parse('$authBase/api/auth/me');
+        final res = await _client
+            .get(uri, headers: _headers())
+            .timeout(const Duration(seconds: 6));
 
-    if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      return UserModel.fromJson(data);
+        if (res.statusCode == 200) {
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          return UserModel.fromJson(data);
+        }
+      } catch (_) {}
     }
-    throw Exception(_extractErrorMessage(res, 'Não foi possível obter perfil'));
-  }
-
-  Future<void> changePassword({
-    required String senhaAtual,
-    required String novaSenha,
-  }) async {
-    final uri = Uri.parse('$baseUrl/api/auth/me/password');
-    final res = await _client
-        .put(
-          uri,
-          headers: _headers(),
-          body: jsonEncode({
-            'senhaAtual': senhaAtual,
-            'novaSenha': novaSenha,
-          }),
-        )
-        .timeout(const Duration(seconds: 5));
-
-    if (res.statusCode != 204 && res.statusCode != 200) {
-      throw Exception(_extractErrorMessage(res, 'Erro ao alterar senha'));
-    }
+    throw Exception('Não foi possível obter perfil em /api/auth/me');
   }
 
   Future<List<UserModel>> listUsersAdmin({int page = 0, int size = 20}) async {
-    final uri = Uri.parse('$baseUrl/api/auth/users?page=$page&size=$size');
-    final res = await _client
-        .get(uri, headers: _headers())
-        .timeout(const Duration(seconds: 5));
+    for (final authBase in _authBaseUrls) {
+      try {
+        final uri = Uri.parse('$authBase/api/auth/users?page=$page&size=$size');
+        final res = await _client
+            .get(uri, headers: _headers())
+            .timeout(const Duration(seconds: 6));
 
-    if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes));
-      final List content = data is Map ? (data['content'] as List? ?? []) : (data as List? ?? []);
-      return content
-          .map((e) => UserModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes));
+          final List content = data is Map
+              ? (data['content'] as List? ?? [])
+              : (data as List? ?? []);
+          return content
+              .map((e) => UserModel.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+      } catch (_) {}
     }
-    throw Exception(_extractErrorMessage(res, 'Erro ao listar usuários'));
+    throw Exception('Erro ao listar usuários em /api/auth/users');
   }
 
   Future<UserModel> updateUserRole(String userId, RoleUsuario role) async {
-    final uri = Uri.parse('$baseUrl/api/auth/users/$userId/role');
-    final res = await _client
-        .patch(
-          uri,
-          headers: _headers(),
-          body: jsonEncode({'role': role.name}),
-        )
-        .timeout(const Duration(seconds: 5));
+    for (final authBase in _authBaseUrls) {
+      try {
+        final uri = Uri.parse('$authBase/api/auth/users/$userId/role');
+        final res = await _client
+            .patch(
+              uri,
+              headers: _headers(),
+              body: jsonEncode({'role': role.name}),
+            )
+            .timeout(const Duration(seconds: 6));
 
-    if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      return UserModel.fromJson(data);
+        if (res.statusCode == 200) {
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          return UserModel.fromJson(data);
+        }
+      } catch (_) {}
     }
-    throw Exception(_extractErrorMessage(res, 'Erro ao atualizar papel'));
+    throw Exception('Erro ao atualizar papel do usuário na API');
   }
 
   Future<UserModel> updateUserStatus(String userId, bool ativo) async {
-    final uri = Uri.parse('$baseUrl/api/auth/users/$userId/status');
-    final res = await _client
-        .patch(
-          uri,
-          headers: _headers(),
-          body: jsonEncode({'ativo': ativo}),
-        )
-        .timeout(const Duration(seconds: 5));
+    for (final authBase in _authBaseUrls) {
+      try {
+        final uri = Uri.parse('$authBase/api/auth/users/$userId/status');
+        final res = await _client
+            .patch(
+              uri,
+              headers: _headers(),
+              body: jsonEncode({'ativo': ativo}),
+            )
+            .timeout(const Duration(seconds: 6));
 
-    if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      return UserModel.fromJson(data);
+        if (res.statusCode == 200) {
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          return UserModel.fromJson(data);
+        }
+      } catch (_) {}
     }
-    throw Exception(_extractErrorMessage(res, 'Erro ao atualizar status'));
+    throw Exception('Erro ao atualizar status do usuário na API');
   }
 
   // ===========================================================================
-  // 3. ITEM SERVICE (/api/itens no Gateway ou /itens no item-service :8081)
+  // 3. ITEM SERVICE (/api/itens no Gateway e /itens no item-service :8081)
   // ===========================================================================
-  Future<List<ItemPertence>> listarItens() async {
-    // Tenta via Gateway (/api/itens) e faz fallback automático para item-service (:8081/itens)
-    final urls = [
-      '$baseUrl/api/itens',
-      '$itemServiceDirectUrl/itens',
-    ];
+  List<String> get _itemEndpoints => [
+        '$baseUrl/api/itens',
+        '$itemServiceDirectUrl/itens',
+        '$baseUrl/itens',
+      ];
 
-    for (final url in urls) {
+  Future<List<ItemPertence>> listarItens() async {
+    await _garantirRotaItensNoGateway();
+
+    for (final url in _itemEndpoints) {
       try {
         final res = await _client
             .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
+          ultimoEndpointUsado = url;
           final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
           return list
               .map((e) => ItemPertence.fromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
-      } catch (_) {
-        // Tenta o próximo endpoint
-      }
+      } catch (_) {}
     }
-    throw Exception('Serviço de itens offline');
+    throw Exception(
+      'Não foi possível buscar itens em $baseUrl/api/itens nem em $itemServiceDirectUrl/itens. Verifique se o container item-service / postgres está rodando.',
+    );
   }
 
   Future<ItemPertence> cadastrarItem(ItemPertence item) async {
-    final urls = [
-      '$baseUrl/api/itens',
-      '$itemServiceDirectUrl/itens',
-    ];
+    await _garantirRotaItensNoGateway();
 
-    for (final url in urls) {
+    for (final url in _itemEndpoints) {
       try {
         final res = await _client
             .post(
@@ -289,8 +443,9 @@ class ApiService {
               headers: _headers(),
               body: jsonEncode(item.toBackendJson()),
             )
-            .timeout(const Duration(seconds: 5));
+            .timeout(const Duration(seconds: 6));
         if (res.statusCode == 201 || res.statusCode == 200) {
+          ultimoEndpointUsado = url;
           final map =
               jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           return ItemPertence.fromJson(map).copyWith(
@@ -301,13 +456,19 @@ class ApiService {
         }
       } catch (_) {}
     }
-    throw Exception('Não foi possível publicar no servidor');
+    throw Exception(
+      'Falha ao enviar POST para o item-service ($baseUrl/api/itens | $itemServiceDirectUrl/itens).',
+    );
   }
 
-  Future<ItemPertence> atualizarStatusItem(int id, StatusItem novoStatus) async {
+  Future<ItemPertence> atualizarStatusItem(
+    int id,
+    StatusItem novoStatus,
+  ) async {
     final urls = [
       '$baseUrl/api/itens/$id/status',
       '$itemServiceDirectUrl/itens/$id/status',
+      '$baseUrl/itens/$id/status',
     ];
 
     for (final url in urls) {
@@ -318,15 +479,16 @@ class ApiService {
               headers: _headers(),
               body: jsonEncode(novoStatus.name),
             )
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
+          ultimoEndpointUsado = url;
           final map =
               jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           return ItemPertence.fromJson(map);
         }
       } catch (_) {}
     }
-    throw Exception('Falha ao atualizar status do item');
+    throw Exception('Falha ao atualizar status do item #$id na API');
   }
 
   // ===========================================================================
@@ -341,6 +503,7 @@ class ApiService {
       '$ocorrenciaServiceDirectUrl/api/ocorrencias',
     ];
 
+    Exception? lastErr;
     for (final url in urls) {
       try {
         final res = await _client
@@ -357,16 +520,22 @@ class ApiService {
           final map =
               jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           return OcorrenciaModel.fromJson(map);
+        } else {
+          lastErr = Exception(_extractErrorMessage(res, 'Erro na ocorrência'));
         }
-      } catch (_) {}
+      } catch (e) {
+        lastErr = Exception(e.toString());
+      }
     }
-    throw Exception('Serviço de ocorrências indisponível');
+    throw lastErr ?? Exception('Serviço de ocorrências indisponível');
   }
 
   Future<List<OcorrenciaModel>> listarMinhasOcorrencias({
     StatusOcorrencia? status,
   }) async {
-    final query = status != null ? '?status=${status.name}&page=0&size=50' : '?page=0&size=50';
+    final query = status != null
+        ? '?status=${status.name}&page=0&size=50'
+        : '?page=0&size=50';
     final urls = [
       '$baseUrl/api/ocorrencias/meus$query',
       '$ocorrenciaServiceDirectUrl/api/ocorrencias/meus$query',
@@ -376,23 +545,28 @@ class ApiService {
       try {
         final res = await _client
             .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
-          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           final content = data['content'] as List? ?? [];
           return content
-              .map((e) => OcorrenciaModel.fromJson(Map<String, dynamic>.from(e)))
+              .map(
+                (e) => OcorrenciaModel.fromJson(Map<String, dynamic>.from(e)),
+              )
               .toList();
         }
       } catch (_) {}
     }
-    throw Exception('Serviço de ocorrências offline');
+    throw Exception('Não foi possível consultar /api/ocorrencias/meus');
   }
 
   Future<List<OcorrenciaModel>> listarTodasOcorrenciasAdmin({
     StatusOcorrencia? status,
   }) async {
-    final query = status != null ? '?status=${status.name}&page=0&size=50' : '?page=0&size=50';
+    final query = status != null
+        ? '?status=${status.name}&page=0&size=50'
+        : '?page=0&size=50';
     final urls = [
       '$baseUrl/api/ocorrencias$query',
       '$ocorrenciaServiceDirectUrl/api/ocorrencias$query',
@@ -402,17 +576,20 @@ class ApiService {
       try {
         final res = await _client
             .get(Uri.parse(url), headers: _headers())
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
-          final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+          final data =
+              jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
           final content = data['content'] as List? ?? [];
           return content
-              .map((e) => OcorrenciaModel.fromJson(Map<String, dynamic>.from(e)))
+              .map(
+                (e) => OcorrenciaModel.fromJson(Map<String, dynamic>.from(e)),
+              )
               .toList();
         }
       } catch (_) {}
     }
-    throw Exception('Serviço de ocorrências offline');
+    throw Exception('Não foi possível consultar /api/ocorrencias');
   }
 
   Future<List<OcorrenciaHistoricoModel>> buscarHistoricoOcorrencia(
@@ -431,8 +608,11 @@ class ApiService {
         if (res.statusCode == 200) {
           final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
           return list
-              .map((e) => OcorrenciaHistoricoModel.fromJson(
-                  Map<String, dynamic>.from(e)))
+              .map(
+                (e) => OcorrenciaHistoricoModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
               .toList();
         }
       } catch (_) {}
@@ -455,9 +635,11 @@ class ApiService {
             .post(
               Uri.parse(url),
               headers: _headers(),
-              body: jsonEncode({'observacao': observacao ?? 'Aprovada pela triagem UDESC'}),
+              body: jsonEncode({
+                'observacao': observacao ?? 'Aprovada pela triagem UDESC',
+              }),
             )
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
           return OcorrenciaModel.fromJson(
             jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
@@ -465,7 +647,7 @@ class ApiService {
         }
       } catch (_) {}
     }
-    throw Exception('Servidor offline ao aprovar');
+    throw Exception('Falha ao aprovar ocorrência na API');
   }
 
   Future<OcorrenciaModel> rejeitarOcorrencia(
@@ -485,7 +667,7 @@ class ApiService {
               headers: _headers(),
               body: jsonEncode({'motivo': motivo}),
             )
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
           return OcorrenciaModel.fromJson(
             jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
@@ -493,7 +675,7 @@ class ApiService {
         }
       } catch (_) {}
     }
-    throw Exception('Servidor offline ao rejeitar');
+    throw Exception('Falha ao rejeitar ocorrência na API');
   }
 
   Future<OcorrenciaModel> confirmarDevolucao(
@@ -512,10 +694,11 @@ class ApiService {
               Uri.parse(url),
               headers: _headers(),
               body: jsonEncode({
-                'observacao': observacao ?? 'Entregue presencialmente mediante documento',
+                'observacao':
+                    observacao ?? 'Entregue presencialmente mediante documento',
               }),
             )
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
           return OcorrenciaModel.fromJson(
             jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
@@ -523,7 +706,7 @@ class ApiService {
         }
       } catch (_) {}
     }
-    throw Exception('Servidor offline ao confirmar devolução');
+    throw Exception('Falha ao confirmar devolução na API');
   }
 
   Future<OcorrenciaModel> cancelarOcorrencia(
@@ -541,9 +724,11 @@ class ApiService {
             .post(
               Uri.parse(url),
               headers: _headers(),
-              body: jsonEncode({'motivo': motivo ?? 'Cancelado pelo solicitante'}),
+              body: jsonEncode({
+                'motivo': motivo ?? 'Cancelado pelo solicitante',
+              }),
             )
-            .timeout(const Duration(seconds: 4));
+            .timeout(const Duration(seconds: 5));
         if (res.statusCode == 200) {
           return OcorrenciaModel.fromJson(
             jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
@@ -551,7 +736,7 @@ class ApiService {
         }
       } catch (_) {}
     }
-    throw Exception('Servidor offline ao cancelar');
+    throw Exception('Falha ao cancelar ocorrência na API');
   }
 
   // ===========================================================================
@@ -568,29 +753,34 @@ class ApiService {
           .map((e) => GatewayRouteModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
     }
-    throw Exception('Gateway Admin indisponível');
+    throw Exception('Gateway Admin indisponível em $baseUrl');
   }
 
-  Future<List<GatewayLogModel>> listarLogsGateway({int page = 0, int size = 15}) async {
+  Future<List<GatewayLogModel>> listarLogsGateway({
+    int page = 0,
+    int size = 15,
+  }) async {
     final uri = Uri.parse('$baseUrl/gateway/admin/logs?page=$page&size=$size');
     final res = await _client
         .get(uri, headers: _headers(includeAdminKey: true))
         .timeout(const Duration(seconds: 4));
     if (res.statusCode == 200) {
       final data = jsonDecode(utf8.decode(res.bodyBytes));
-      final List content = data is Map ? (data['content'] as List? ?? []) : (data as List? ?? []);
+      final List content = data is Map
+          ? (data['content'] as List? ?? [])
+          : (data as List? ?? []);
       return content
           .map((e) => GatewayLogModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
     }
-    throw Exception('Logs do Gateway indisponíveis');
+    throw Exception('Logs do Gateway indisponíveis em $baseUrl');
   }
 
   String _extractErrorMessage(http.Response res, String fallback) {
     try {
       final body = jsonDecode(utf8.decode(res.bodyBytes));
       if (body is Map) {
-        return (body['message'] ?? body['error'] ?? fallback).toString();
+        return '${body['message'] ?? body['error'] ?? fallback} (HTTP ${res.statusCode})';
       }
     } catch (_) {}
     return '$fallback (HTTP ${res.statusCode})';

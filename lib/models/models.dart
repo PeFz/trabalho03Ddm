@@ -1,5 +1,4 @@
 // ignore_for_file: constant_identifier_names
-import 'dart:convert';
 
 /// Status do Item conforme `br.edu.udesc.item.model.StatusItem` no item-service
 enum StatusItem {
@@ -32,12 +31,13 @@ enum StatusItem {
   }
 }
 
-/// Tipo de registro no formulário de cadastro (Protótipo 2: Encontrei vs Perdi)
+/// Tipo de registro no formulário de cadastro (Encontrei vs Perdi)
 enum TipoRegistroItem {
   ENCONTREI,
   PERDI;
 
-  String get label => this == TipoRegistroItem.ENCONTREI ? 'Encontrei' : 'Perdi';
+  String get label =>
+      this == TipoRegistroItem.ENCONTREI ? 'Encontrei' : 'Perdi';
 }
 
 /// Modelo de Pertence integrado com `br.edu.udesc.item.model.Item` (item-service)
@@ -53,7 +53,7 @@ class ItemPertence {
   final TipoRegistroItem tipoRegistro;
   final String localCustodia;
   final String horarioRetirada;
-  final String imageKey; // Identificador visual ou URL da foto
+  final String imageKey;
   final String? usuarioId;
 
   const ItemPertence({
@@ -122,25 +122,6 @@ class ItemPertence {
     };
   }
 
-  /// Serialização completa para cache local (SharedPreferences)
-  Map<String, dynamic> toCacheJson() {
-    return {
-      'id': id,
-      'uuid': uuid,
-      'nome': nome,
-      'descricao': descricao,
-      'categoria': categoria,
-      'localizacao': localizacao,
-      'dataRegistro': dataRegistro,
-      'status': status.name,
-      'tipoRegistro': tipoRegistro.name,
-      'localCustodia': localCustodia,
-      'horarioRetirada': horarioRetirada,
-      'imageKey': imageKey,
-      'usuarioId': usuarioId,
-    };
-  }
-
   factory ItemPertence.fromJson(Map<String, dynamic> json) {
     final rawId = json['id'];
     final parsedId = rawId is int
@@ -160,14 +141,14 @@ class ItemPertence {
       categoria: categoria,
       localizacao: localizacao,
       dataRegistro:
-          (json['dataRegistro'] ?? '2026-11-14').toString().split('T').first,
+          (json['dataRegistro'] ?? '2026-11-15').toString().split('T').first,
       status: StatusItem.fromString(json['status']?.toString()),
       tipoRegistro: json['tipoRegistro'] == 'PERDI'
           ? TipoRegistroItem.PERDI
           : TipoRegistroItem.ENCONTREI,
-      localCustodia: (json['localCustodia'] ??
-              _inferCustodiaFromLocation(localizacao))
-          .toString(),
+      localCustodia:
+          (json['localCustodia'] ?? _inferCustodiaFromLocation(localizacao))
+              .toString(),
       horarioRetirada:
           (json['horarioRetirada'] ?? 'Retirada disponível das 08h às 21h')
               .toString(),
@@ -194,84 +175,38 @@ class ItemPertence {
     if (text.contains('calculadora') || text.contains('casio')) {
       return 'calculadora';
     }
-    if (text.contains('garrafa') || text.contains('térmica') || text.contains('termica')) {
+    if (text.contains('garrafa') ||
+        text.contains('térmica') ||
+        text.contains('termica')) {
       return 'garrafa';
     }
     if (text.contains('chave')) return 'chaveiro';
-    if (text.contains('fone') || text.contains('jbl') || text.contains('headphone')) {
+    if (text.contains('fone') ||
+        text.contains('jbl') ||
+        text.contains('headphone')) {
       return 'fone';
     }
-    if (text.contains('mochila') || text.contains('dell') || text.contains('bolsa')) {
+    if (text.contains('mochila') ||
+        text.contains('dell') ||
+        text.contains('bolsa')) {
       return 'mochila';
     }
     if (text.contains('guarda-chuva') || text.contains('chuva')) {
       return 'guardachuva';
     }
-    if (text.contains('caderno') || text.contains('livro') || text.contains('apostila')) {
+    if (text.contains('caderno') ||
+        text.contains('livro') ||
+        text.contains('apostila')) {
       return 'caderno';
     }
     if (text.contains('óculos') || text.contains('oculos')) return 'oculos';
-    if (text.contains('carteira') || text.contains('documento') || text.contains('crachá')) {
+    if (text.contains('carteira') ||
+        text.contains('documento') ||
+        text.contains('crachá')) {
       return 'documento';
     }
     return 'eletronico';
   }
-}
-
-/// Rascunho Offline de Item (Protótipo 2 e Protótipo 5)
-class RascunhoItem {
-  final String id;
-  final String nome;
-  final String descricao;
-  final String categoria;
-  final String localizacao;
-  final String dataRegistro;
-  final TipoRegistroItem tipoRegistro;
-  final String imageKey;
-  final String criadoHaTexto;
-  final DateTime criadoEm;
-
-  const RascunhoItem({
-    required this.id,
-    required this.nome,
-    required this.descricao,
-    required this.categoria,
-    required this.localizacao,
-    required this.dataRegistro,
-    this.tipoRegistro = TipoRegistroItem.ENCONTREI,
-    this.imageKey = 'guardachuva',
-    required this.criadoHaTexto,
-    required this.criadoEm,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'nome': nome,
-        'descricao': descricao,
-        'categoria': categoria,
-        'localizacao': localizacao,
-        'dataRegistro': dataRegistro,
-        'tipoRegistro': tipoRegistro.name,
-        'imageKey': imageKey,
-        'criadoHaTexto': criadoHaTexto,
-        'criadoEm': criadoEm.toIso8601String(),
-      };
-
-  factory RascunhoItem.fromJson(Map<String, dynamic> json) => RascunhoItem(
-        id: json['id'].toString(),
-        nome: json['nome'].toString(),
-        descricao: json['descricao'].toString(),
-        categoria: json['categoria'].toString(),
-        localizacao: json['localizacao'].toString(),
-        dataRegistro: json['dataRegistro'].toString(),
-        tipoRegistro: json['tipoRegistro'] == 'PERDI'
-            ? TipoRegistroItem.PERDI
-            : TipoRegistroItem.ENCONTREI,
-        imageKey: (json['imageKey'] ?? 'guardachuva').toString(),
-        criadoHaTexto: (json['criadoHaTexto'] ?? 'Salvo recentemente').toString(),
-        criadoEm: DateTime.tryParse(json['criadoEm']?.toString() ?? '') ??
-            DateTime.now(),
-      );
 }
 
 /// Status da Ocorrência conforme `br.udesc.achados.ocorrencia.domain.StatusOcorrencia`
@@ -345,15 +280,6 @@ class OcorrenciaHistoricoModel {
     required this.criadoEm,
   });
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'de': de?.name,
-        'para': para.name,
-        'motivo': motivo,
-        'autor': autor,
-        'criadoEm': criadoEm.toIso8601String(),
-      };
-
   factory OcorrenciaHistoricoModel.fromJson(Map<String, dynamic> json) {
     return OcorrenciaHistoricoModel(
       id: json['id'] is int
@@ -406,8 +332,8 @@ class OcorrenciaModel {
     required this.localizacao,
     required this.imageKey,
     required this.usuarioId,
-    this.solicitanteNome = 'Lucas Menezes',
-    this.solicitanteCurso = 'Eng. Elétrica',
+    this.solicitanteNome = 'Peracio Zacchi',
+    this.solicitanteCurso = 'Eng. de Software • CCT',
     required this.justificativa,
     this.comprovanteAnexo,
     required this.status,
@@ -471,33 +397,9 @@ class OcorrenciaModel {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'codigoCurto': codigoCurto,
-        'itemId': itemId,
-        'itemNumericId': itemNumericId,
-        'itemTitulo': itemTitulo,
-        'itemTipo': itemTipo,
-        'localizacao': localizacao,
-        'imageKey': imageKey,
-        'usuarioId': usuarioId,
-        'solicitanteNome': solicitanteNome,
-        'solicitanteCurso': solicitanteCurso,
-        'justificativa': justificativa,
-        'comprovanteAnexo': comprovanteAnexo,
-        'status': status.name,
-        'observacaoAdmin': observacaoAdmin,
-        'motivoFinal': motivoFinal,
-        'instrucaoColeta': instrucaoColeta,
-        'dataAprovacaoTexto': dataAprovacaoTexto,
-        'codigoVoucher': codigoVoucher,
-        'criadoEm': criadoEm.toIso8601String(),
-        'atualizadoEm': atualizadoEm.toIso8601String(),
-        'historico': historico.map((h) => h.toJson()).toList(),
-      };
-
   factory OcorrenciaModel.fromJson(Map<String, dynamic> json) {
-    final rawId = (json['id'] ?? '00000000-0000-0000-0000-000000008092').toString();
+    final rawId =
+        (json['id'] ?? '00000000-0000-0000-0000-000000008092').toString();
     final titulo = (json['itemTitulo'] ?? 'Pertence Acadêmico').toString();
     final tipo = (json['itemTipo'] ?? 'Acadêmico').toString();
     final histList = (json['historico'] as List?)
@@ -519,10 +421,12 @@ class OcorrenciaModel {
       itemTipo: tipo,
       localizacao: (json['localizacao'] ?? 'Bloco A • Sala 204').toString(),
       imageKey:
-          (json['imageKey'] ?? ItemPertence.inferImageKey(titulo, tipo)).toString(),
+          (json['imageKey'] ?? ItemPertence.inferImageKey(titulo, tipo))
+              .toString(),
       usuarioId: (json['usuarioId'] ?? '').toString(),
-      solicitanteNome: (json['solicitanteNome'] ?? 'Lucas Menezes').toString(),
-      solicitanteCurso: (json['solicitanteCurso'] ?? 'Eng. Elétrica').toString(),
+      solicitanteNome: (json['solicitanteNome'] ?? 'Peracio Zacchi').toString(),
+      solicitanteCurso:
+          (json['solicitanteCurso'] ?? 'Eng. de Software • CCT').toString(),
       justificativa: (json['justificativa'] ?? '').toString(),
       comprovanteAnexo: json['comprovanteAnexo']?.toString(),
       status: StatusOcorrencia.fromString(json['status']?.toString()),
@@ -530,9 +434,9 @@ class OcorrenciaModel {
       motivoFinal: json['motivoFinal']?.toString(),
       instrucaoColeta: json['instrucaoColeta']?.toString(),
       dataAprovacaoTexto: json['dataAprovacaoTexto']?.toString(),
-      codigoVoucher:
-          (json['codigoVoucher'] ?? 'UDESC-CCT-${rawId.substring(0, 4).toUpperCase()}')
-              .toString(),
+      codigoVoucher: (json['codigoVoucher'] ??
+              'UDESC-CCT-${rawId.substring(0, 4).toUpperCase()}')
+          .toString(),
       criadoEm: DateTime.tryParse(json['criadoEm']?.toString() ?? '') ??
           DateTime.now(),
       atualizadoEm: DateTime.tryParse(json['atualizadoEm']?.toString() ?? '') ??
@@ -547,8 +451,13 @@ enum RoleUsuario {
   USER,
   ADMIN;
 
+  String get label =>
+      this == RoleUsuario.ADMIN ? 'Administrador (Triagem)' : 'Aluno (UDESC)';
+
   static RoleUsuario fromString(String? value) {
-    return value?.toUpperCase() == 'ADMIN' ? RoleUsuario.ADMIN : RoleUsuario.USER;
+    return value?.toUpperCase() == 'ADMIN'
+        ? RoleUsuario.ADMIN
+        : RoleUsuario.USER;
   }
 }
 
@@ -570,17 +479,21 @@ class UserModel {
     required this.email,
     required this.role,
     this.ativo = true,
-    this.matricula = '2021004921',
-    this.vinculo = 'Servidor CCT',
+    this.matricula = '2023104921',
+    this.vinculo = 'Aluno • Eng. de Software CCT',
     this.campus = 'Joinville',
     required this.criadoEm,
   });
 
+  bool get isAdmin => role == RoleUsuario.ADMIN;
+
   String get iniciais {
     final parts = nome.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'UD';
+    if (parts.isEmpty || parts.first.isEmpty) return 'PZ';
     if (parts.length == 1) {
-      return parts.first.substring(0, parts.first.length.clamp(1, 2)).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length.clamp(1, 2))
+          .toUpperCase();
     }
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
@@ -608,29 +521,25 @@ class UserModel {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'nome': nome,
-        'email': email,
-        'role': role.name,
-        'ativo': ativo,
-        'matricula': matricula,
-        'vinculo': vinculo,
-        'campus': campus,
-        'criadoEm': criadoEm.toIso8601String(),
-      };
-
   factory UserModel.fromJson(Map<String, dynamic> json) {
     final role = RoleUsuario.fromString(json['role']?.toString());
+    final email = (json['email'] ?? 'peracio.zacchi@edu.udesc.br').toString();
+    final isAdminRole = role == RoleUsuario.ADMIN;
     return UserModel(
       id: (json['id'] ?? '550e8400-e29b-41d4-a716-446655440000').toString(),
-      nome: (json['nome'] ?? 'Lucas Menezes').toString(),
-      email: (json['email'] ?? 'lucas.menezes@udesc.br').toString(),
+      nome: (json['nome'] ??
+              (isAdminRole ? 'Administrador UDESC' : 'Peracio Zacchi'))
+          .toString(),
+      email: email,
       role: role,
       ativo: json['ativo'] is bool ? json['ativo'] as bool : true,
-      matricula: (json['matricula'] ?? '2021004921').toString(),
+      matricula:
+          (json['matricula'] ?? (isAdminRole ? 'ADM-0001' : '2023104921'))
+              .toString(),
       vinculo: (json['vinculo'] ??
-              (role == RoleUsuario.ADMIN ? 'Servidor CCT' : 'Acadêmico CCT'))
+              (isAdminRole
+                  ? 'Servidor Triagem CCT (ADMIN)'
+                  : 'Aluno • Eng. de Software CCT'))
           .toString(),
       campus: (json['campus'] ?? 'Joinville').toString(),
       criadoEm: DateTime.tryParse(json['criadoEm']?.toString() ?? '') ??
@@ -718,8 +627,4 @@ class GatewayLogModel {
           DateTime.now(),
     );
   }
-}
-
-String encodeJsonList<T>(List<T> items, Map<String, dynamic> Function(T) toJson) {
-  return jsonEncode(items.map(toJson).toList());
 }

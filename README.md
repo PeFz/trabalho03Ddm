@@ -1,59 +1,61 @@
-# Sistema de Achados e Perdidos (UDESC CCT) — Aplicativo Mobile Flutter
+# Sistema de Achados e Perdidos (UDESC CCT) — Aplicativo Mobile Flutter (100% Online)
 
-Aplicativo multiplataforma desenvolvido em **Flutter (Dart)** integrado ao ecossistema de microsserviços do repositório [`maddumuller/achados-perdidos`](https://github.com/maddumuller/achados-perdidos) e fielmente baseado nos 5 protótipos de alta fidelidade da UDESC.
-
----
-
-## 1. Requisitos Funcionais (RF)
-
-| Código | Requisito Funcional | Microsserviço / Persistência |
-| :--- | :--- | :--- |
-| **RF01** | **Explorar Catálogo de Pertences**: Listar todos os pertences achados e perdidos em `ListView` com foto, status (`Disponível`, `Reservado`, `Devolvido`), data de registro e localização no campus. | `GET /api/itens` (`item-service`) + Cache Local |
-| **RF02** | **Busca e Filtragem Multicritério**: Filtrar itens em tempo real por palavra-chave (nome, descrição ou bloco/sala), por chips de status (`Todos`, `Disponíveis`, `Reservados`, `Devolvidos`), categoria acadêmica e tipo (`Encontrei` / `Perdi`). | `CatalogoScreen` |
-| **RF03** | **Cadastro de Pertence Encontrado ou Perdido**: Permitir o registro de novos itens com seleção de foto/ilustração, nome, categoria acadêmica, local, data aproximada (`DatePicker`) e detalhes distintivos. | `POST /api/itens` (`item-service`) |
-| **RF04** | **Rascunhos Offline e Sincronização em Lote (Offline-First)**: Permitir salvar cadastros como rascunho no dispositivo quando sem rede e sincronizá-los posteriormente com um toque (`Sincronizar Rascunhos Agora`). | `SharedPreferences` + `POST /api/itens` |
-| **RF05** | **Visualização de Detalhes e Local de Custódia**: Exibir foto original ampliada, descrição completa, data por extenso e o setor de custódia com horário de atendimento na UDESC. | `GET /api/itens/{id}` (`DetalhesItemScreen`) |
-| **RF06** | **Reivindicação de Posse (Abertura de Ocorrência / Saga)**: Permitir que o estudante reivindique um item disponível descrevendo características comprovatórias (mínimo de 20 caracteres conforme `RN-O1`) e anexando comprovante opcional. | `POST /api/ocorrencias` (`ocorrencia-service`) |
-| **RF07** | **Acompanhamento de Ocorrências com Stepper de Progresso**: Listar ocorrências separadas em `Em Andamento` e `Concluídas`, exibindo stepper visual (`Solicitado` → `Em Análise` → `Pronto`) e permitindo cancelamento com compensação automática da Saga (`ocorrencia.cancelada`). | `GET /api/ocorrencias/meus` e `POST /api/ocorrencias/{id}/cancelar` |
-| **RF08** | **Emissão de Voucher Digital com QR Code e Linha do Tempo da Saga**: Exibir código de retirada (`Voucher`) com QR Code para apresentação na portaria e histórico detalhado de transições (`ocorrencia_historico`). | `GET /api/ocorrencias/{id}/historico` (`VoucherRetiradaScreen`) |
-| **RF09** | **Triagem Administrativa (Aprovar, Recusar e Confirmar Devolução)**: Permitir que o perfil de triagem (`ADMIN`) avalie justificativas pendentes, aprove retiradas (`EM_ANALISE → APROVADA`), recuse com motivo (`RN-O4`, liberando o item) ou confirme a devolução física (`APROVADA → DEVOLVIDA`). | `POST /api/ocorrencias/{id}/aprovar`, `/rejeitar` e `/devolucao` |
-| **RF10** | **Autenticação JWT, Gestão de Usuários e Monitoramento do API Gateway**: Realizar login/cadastro JWT (`auth-service`), gerenciar papéis (`USER`/`ADMIN`), ativar/desativar contas (bloqueio em cascata via `usuario.desativado`) e consultar rotas/logs do `api-gateway`. | `/api/auth/**` e `/gateway/admin/**` |
+Aplicativo multiplataforma desenvolvido em **Flutter (Dart)** integrado **100% online** via REST/JSON ao ecossistema de microsserviços do repositório [`maddumuller/achados-perdidos`](https://github.com/maddumuller/achados-perdidos).
 
 ---
 
-## 2. Tecnologia de Desenvolvimento
+## 1. Perfis de Acesso no Login (`LoginScreen`)
 
-- **Framework**: **Flutter 3 / Dart 3** (Material Design 3 customizado com a identidade visual institucional UDESC `#0038A8`).
-- **Comunicação HTTP REST**: Pacote `http` (`lib/services/api_service.dart`) configurado para consumir:
-  - **API Gateway Local (`http://localhost:8080` / `http://10.0.2.2:8080`)**
-  - **Microsserviços Diretos (`item-service :8081`, `ocorrencia-service :8082`, `auth-service :8081`)**
-  - **Ambientes Cloud Render (`https://auth-service-dev-4ru3.onrender.com` e `https://auth-service-homol-1hvy.onrender.com`)**
-- **Persistência de Dados Local (Offline-First)**: Pacote `shared_preferences` (`lib/services/app_controller.dart`) garantindo persistência de itens, ocorrências, rascunhos offline, sessão JWT e preferências do usuário.
+O aplicativo inicia em uma **Tela de Login dedicada** ([login_screen.dart](lib/screens/login_screen.dart)) que diferencia claramente os dois perfis de uso na API (`auth-service`):
+
+1. **Perfil Aluno (`USER`) — Peracio Zacchi**:
+   - **Nome**: `Peracio Zacchi`
+   - **E-mail**: `peracio.zacchi@edu.udesc.br` (Senha: `Peracio@1234`)
+   - **Matrícula**: `2023104921 • Eng. de Software CCT`
+   - **Como funciona na API**: Ao clicar em **"Entrar como Aluno (Peracio Zacchi)"**, o app autentica em `POST /api/auth/login` (ou registra automaticamente a conta em `POST /api/auth/register` caso o banco H2 do `auth-service` tenha acabado de subir limpo) e recebe o token **JWT** assinado.
+   - **Permissões**: Consultar o catálogo (`GET /api/itens`), cadastrar pertences encontrados/perdidos (`POST /api/itens`), reivindicar posse (`POST /api/ocorrencias` + `PATCH /itens/{id}/status`) e emitir o Voucher de retirada com QR Code.
+
+2. **Perfil Administrador (`ADMIN`) — Triagem UDESC**:
+   - **Nome**: `Administrador UDESC (Triagem)`
+   - **E-mail**: `admin@achados.local` (Senha padrão do seed: `Admin@1234`)
+   - **Como funciona na API**: Autentica em `POST /api/auth/login` no `auth-service` e recebe o JWT com papel `ADMIN`.
+   - **Permissões**: Avaliar as solicitações de retirada em **Aprovações Pendentes (Triagem)**, podendo **Aprovar Retirada** (`POST /api/ocorrencias/{id}/aprovar`), **Recusar** (`POST /api/ocorrencias/{id}/rejeitar` + liberação do item para `DISPONIVEL`), **Confirmar Entrega Física** (`POST /api/ocorrencias/{id}/devolucao` + `PATCH /itens/{id}/status` para `DEVOLVIDO`), além de gerenciar usuários (`GET /api/auth/users`) e rotas/logs do `api-gateway` (`/gateway/admin/routes` e `/gateway/admin/logs`).
 
 ---
 
-## 3. Estrutura de Telas (7 Telas Implementadas)
+## 2. Onde Estão as Informações no Backend (`achados-perdidos`)?
 
-1. **`CatalogoScreen` (`lib/screens/catalogo_screen.dart`) — Protótipo 1**:
-   - Busca textual, modal de filtros avançados, chips horizontais de status, `ListView.separated` de pertences com pull-to-refresh e `FloatingActionButton` (`+ Cadastrar`).
-2. **`CadastrarItemScreen` (`lib/screens/cadastrar_item_screen.dart`) — Protótipo 2**:
-   - Seletor `Encontrei` / `Perdi`, galeria de fotos acadêmicas, formulário validado com `DropdownButtonFormField` e `DatePicker`, e chave `Salvar rascunho offline`.
-3. **`DetalhesItemScreen` (`lib/screens/detalhes_item_screen.dart`) — Protótipo 3**:
-   - Foto em destaque com badges sobrepostos, card `LOCAL DE CUSTÓDIA`, formulário `Este item pertence a você?` com validação `RN-O1` (mín. 20 caracteres) e anexo de comprovante.
-4. **`OcorrenciasScreen` (`lib/screens/ocorrencias_screen.dart`) — Protótipo 4**:
-   - Abas `Em Andamento` e `Concluídas`, stepper de 3 etapas (`Solicitado` → `Em Análise` → `Pronto`), cancelamento de solicitação e card verde de `Instrução de Coleta`.
-5. **`VoucherRetiradaScreen` (`lib/screens/voucher_retirada_screen.dart`) — Tela Extra (Voucher & Saga)**:
-   - QR Code digital desenhado via `CustomPainter`, código de retirada, dados do solicitante, confirmação de entrega física e linha do tempo completa do `ocorrencia_historico`.
-6. **`AjustesScreen` (`lib/screens/ajustes_screen.dart`) — Protótipo 5**:
-   - Perfil do usuário (`Lucas Menezes`), contadores estatísticos (`Cadastrados`, `Em Análise`, `Devoluções`), seção `Sincronização & Offline` com envio de rascunhos, seção `Aprovações Pendentes (Perfil Triagem)` (`Recusar` / `Aprovar Retirada`) e `Preferências` (`Limpar Cache`).
-7. **`AuthAdminScreen` (`lib/screens/auth_admin_screen.dart`) — Tela Extra (Auth JWT, Usuários & Gateway)**:
-   - Login/Cadastro JWT (`auth-service`), administração de usuários (`PATCH /api/auth/users/{id}/status` com bloqueio em cascata), troca de ambiente (Docker Local vs Render Cloud) e visualização de rotas e logs de auditoria do `api-gateway`.
+Todas as informações exibidas e alteradas pelo aplicativo vêm diretamente dos **4 microsserviços** do repositório [`maddumuller/achados-perdidos`](https://github.com/maddumuller/achados-perdidos):
+
+| Microsserviço | Porta / URL | Banco de Dados | Endpoints Consumidos pelo App Flutter |
+| :--- | :--- | :--- | :--- |
+| **`api-gateway`** | `http://localhost:8080` | H2 (`/data/gatewaydb`) | Roteia `/api/auth/**`, `/api/itens/**`, `/api/ocorrencias/**`, valida JWT e expõe `/gateway/admin/routes` e `/gateway/admin/logs` (`X-Admin-Key: admin-dev-key`). |
+| **`auth-service`** | `http://localhost:8080/api/auth` ou Render `https://auth-service-dev-4ru3.onrender.com` | H2 (`/data/authdb`) | `POST /api/auth/login`, `POST /api/auth/register`, `GET /api/auth/me`, `GET /api/auth/users`, `PATCH /api/auth/users/{id}/role` e `PATCH /api/auth/users/{id}/status`. |
+| **`item-service`** | `http://localhost:8080/api/itens` e `http://localhost:8081/itens` | **PostgreSQL 17** (`itens_db` na porta `5433`) | `GET /itens` (lista catálogo), `POST /itens` (cadastra pertence), `GET /itens/{id}` e `PATCH /itens/{id}/status` (`DISPONIVEL`, `RESERVADO`, `DEVOLVIDO`). |
+| **`ocorrencia-service`** | `http://localhost:8080/api/ocorrencias` e `http://localhost:8082/api/ocorrencias` | H2 (`/data/ocorrenciadb`) + **RabbitMQ** (`achados.events`) | `POST /api/ocorrencias`, `GET /api/ocorrencias/meus`, `GET /api/ocorrencias`, `GET /api/ocorrencias/{id}/historico`, `/aprovar`, `/rejeitar`, `/devolucao` e `/cancelar`. |
+
+---
+
+## 3. Requisitos Funcionais (RF)
+
+- **RF01 — Login e Troca de Perfil JWT Online**: Autenticação real com token Bearer JWT diferenciando visualmente **Aluno (`Peracio Zacchi`)** e **Administrador (`admin@achados.local`)**.
+- **RF02 — Catálogo de Pertences Online (`ListView`)**: Consulta em tempo real os itens persistidos no PostgreSQL do `item-service`, com busca textual e filtros por status (`Todos`, `Disponíveis`, `Reservados`, `Devolvidos`) e categoria.
+- **RF03 — Cadastro Online de Pertences**: Envia `POST /api/itens` diretamente para o `item-service` com nome, categoria acadêmica, localização, data (`DatePicker`), foto/ilustração e descrição.
+- **RF04 — Detalhes do Item e Local de Custódia**: Exibe foto original ampliada, descrição completa, setor de custódia e formulário de reivindicação.
+- **RF05 — Reivindicação de Posse e Reserva Online**: Registra a solicitação com justificativa validada (mín. 20 caracteres conforme `RN-O1`) e reserva o item no banco PostgreSQL (`PATCH /itens/{id}/status` → `RESERVADO`).
+- **RF06 — Acompanhamento de Ocorrências com Stepper**: Exibe etapas (`Solicitado` → `Em Análise` → `Pronto`), permite cancelamento (restaurando o item para `DISPONIVEL`) e emissão de Voucher QR Code.
+- **RF07 — Triagem Administrativa (`ADMIN`)**: Permite ao Administrador aprovar ou recusar solicitações de retirada feitas pelo aluno **Peracio Zacchi** e confirmar a entrega presencial (`DEVOLVIDO`).
 
 ---
 
 ## 4. Como Executar
 
-```bash
-flutter pub get
-flutter run
-```
+1. Suba o backend do repositório `achados-perdidos` com Docker Compose:
+   ```bash
+   docker compose up -d --build
+   ```
+2. Execute o aplicativo Flutter:
+   ```bash
+   flutter pub get
+   flutter run
+   ```

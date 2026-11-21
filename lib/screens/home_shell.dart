@@ -4,6 +4,7 @@ import '../theme/udesc_theme.dart';
 import 'ajustes_screen.dart';
 import 'cadastrar_item_screen.dart';
 import 'catalogo_screen.dart';
+import 'login_screen.dart';
 import 'ocorrencias_screen.dart';
 
 class HomeShell extends StatelessWidget {
@@ -16,10 +17,15 @@ class HomeShell extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        // Se não estiver autenticado, abre diretamente na Tela de Login dedicada
+        // (Aluno: Peracio Zacchi vs Administrador: Triagem UDESC)
+        if (!controller.isAutenticado) {
+          return LoginScreen(controller: controller);
+        }
+
         final aba = controller.abaAtual;
         final ativasCount = controller.ocorrenciasEmAndamento.length;
-        final pendentesCount = controller.ocorrenciasPendentesTriagem.length +
-            controller.rascunhos.length;
+        final pendentesCount = controller.ocorrenciasPendentesTriagem.length;
 
         return Scaffold(
           backgroundColor: UdescColors.scaffoldBg,
@@ -37,7 +43,6 @@ class HomeShell extends StatelessWidget {
               ],
             ),
           ),
-          // Botão flutuante "+ Cadastrar" na aba Catálogo (Protótipo 1)
           floatingActionButton: aba == 0
               ? FloatingActionButton.extended(
                   onPressed: () => controller.selecionarAba(1),
@@ -127,7 +132,7 @@ class HomeShell extends StatelessWidget {
                     backgroundColor: UdescColors.amberDot,
                     child: const Icon(Icons.tune_rounded),
                   ),
-                  label: 'Ajustes',
+                  label: 'Perfil / Triagem',
                 ),
               ],
             ),

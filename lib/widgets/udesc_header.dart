@@ -2,21 +2,29 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../theme/udesc_theme.dart';
 
-/// Cabeçalho institucional UDESC idêntico aos protótipos
+/// Cabeçalho institucional UDESC com indicador claro do perfil logado
+/// (ALUNO: Peracio Zacchi vs ADMIN: Triagem UDESC)
 class UdescHeader extends StatelessWidget {
   final String subtitulo;
   final VoidCallback? onProfileTap;
   final bool mostrarVoltar;
+  final UserModel? usuarioLogado;
 
   const UdescHeader({
     super.key,
     required this.subtitulo,
     this.onProfileTap,
     this.mostrarVoltar = false,
+    this.usuarioLogado,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = usuarioLogado?.isAdmin ?? false;
+    final nomeCurto = isAdmin
+        ? 'ADMIN • Triagem'
+        : 'ALUNO • ${usuarioLogado?.nome.split(' ').first ?? 'Peracio'}';
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: const BoxDecoration(
@@ -44,6 +52,7 @@ class UdescHeader extends StatelessWidget {
             Expanded(
               child: Text(
                 subtitulo,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -93,6 +102,7 @@ class UdescHeader extends StatelessWidget {
                   ),
                   Text(
                     subtitulo,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -103,6 +113,55 @@ class UdescHeader extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+          if (usuarioLogado != null) ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: onProfileTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: isAdmin
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFFDBEAFE),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isAdmin
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFF93C5FD),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isAdmin
+                          ? Icons.admin_panel_settings_rounded
+                          : Icons.school_rounded,
+                      size: 15,
+                      color: isAdmin
+                          ? const Color(0xFFB45309)
+                          : UdescColors.primaryBlue,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      nomeCurto,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: isAdmin
+                            ? const Color(0xFFB45309)
+                            : UdescColors.primaryBlue,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
           ],
           Material(
             color: UdescColors.primaryBlue,

@@ -17,11 +17,12 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabCtrl;
 
-  // Login / Registro controllers
-  final _emailCtrl = TextEditingController(text: 'admin@achados.local');
-  final _senhaCtrl = TextEditingController(text: 'Admin@1234');
-  final _nomeRegCtrl = TextEditingController();
-  final _matriculaRegCtrl = TextEditingController(text: '2026104922');
+  final _emailCtrl = TextEditingController(
+    text: 'peracio.zacchi@edu.udesc.br',
+  );
+  final _senhaCtrl = TextEditingController(text: 'Peracio@1234');
+  final _nomeRegCtrl = TextEditingController(text: 'Peracio Zacchi');
+  final _matriculaRegCtrl = TextEditingController(text: '2023104921');
   late final TextEditingController _urlCtrl;
 
   bool _modoCadastro = false;
@@ -96,9 +97,10 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
           body: SafeArea(
             child: Column(
               children: [
-                const UdescHeader(
+                UdescHeader(
                   subtitulo: 'Conta JWT & Microsserviços',
                   mostrarVoltar: true,
+                  usuarioLogado: user,
                 ),
                 Container(
                   color: Colors.white,
@@ -113,7 +115,7 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                     ),
                     tabs: const [
                       Tab(text: 'Auth JWT'),
-                      Tab(text: 'Usuários'),
+                      Tab(text: 'Usuários API'),
                       Tab(text: 'API Gateway'),
                     ],
                   ),
@@ -126,7 +128,6 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                       ListView(
                         padding: const EdgeInsets.all(20),
                         children: [
-                          // Card Usuário Logado
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
@@ -180,7 +181,9 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                                       color: Colors.white,
                                     ),
                                   ),
-                                  backgroundColor: UdescColors.primaryBlue,
+                                  backgroundColor: user.isAdmin
+                                      ? const Color(0xFFB45309)
+                                      : UdescColors.primaryBlue,
                                   padding: EdgeInsets.zero,
                                 ),
                               ],
@@ -188,9 +191,8 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           ),
                           const SizedBox(height: 18),
 
-                          // Atalhos de Credenciais do Seed (README do repositório)
                           const Text(
-                            'Credenciais Rápidas (Seed do Repositório)',
+                            'Troca Rápida de Perfil Online (/api/auth/login)',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
@@ -201,41 +203,54 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           Row(
                             children: [
                               Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () {
-                                    setState(() {
-                                      _modoCadastro = false;
-                                      _emailCtrl.text = 'admin@achados.local';
-                                      _senhaCtrl.text = 'Admin@1234';
-                                    });
-                                  },
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: UdescColors.primaryBlue,
+                                  ),
+                                  onPressed: _carregando
+                                      ? null
+                                      : () async {
+                                          setState(() {
+                                            _modoCadastro = false;
+                                            _emailCtrl.text =
+                                                'peracio.zacchi@edu.udesc.br';
+                                            _senhaCtrl.text = 'Peracio@1234';
+                                          });
+                                          await _executarAuth();
+                                        },
                                   icon: const Icon(
-                                    Icons.admin_panel_settings_outlined,
+                                    Icons.school_outlined,
                                     size: 16,
                                   ),
                                   label: const Text(
-                                    'Seed ADMIN',
+                                    'Aluno: Peracio Zacchi',
                                     style: TextStyle(fontSize: 12),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () {
-                                    setState(() {
-                                      _modoCadastro = false;
-                                      _emailCtrl.text =
-                                          'lucas.menezes@udesc.br';
-                                      _senhaCtrl.text = 'Udesc@2026';
-                                    });
-                                  },
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF0F172A),
+                                  ),
+                                  onPressed: _carregando
+                                      ? null
+                                      : () async {
+                                          setState(() {
+                                            _modoCadastro = false;
+                                            _emailCtrl.text =
+                                                'admin@achados.local';
+                                            _senhaCtrl.text = 'Admin@1234';
+                                          });
+                                          await _executarAuth();
+                                        },
                                   icon: const Icon(
-                                    Icons.school_outlined,
+                                    Icons.admin_panel_settings_outlined,
                                     size: 16,
                                   ),
                                   label: const Text(
-                                    'Lucas Menezes',
+                                    'Admin (Seed)',
                                     style: TextStyle(fontSize: 12),
                                   ),
                                 ),
@@ -244,7 +259,6 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           ),
                           const SizedBox(height: 16),
 
-                          // Card de Formulário /api/auth/login ou /api/auth/register
                           Container(
                             padding: const EdgeInsets.all(18),
                             decoration: BoxDecoration(
@@ -256,21 +270,15 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      _modoCadastro
-                                          ? 'Cadastrar Usuário (POST /api/auth/register)'
-                                          : 'Autenticar JWT (POST /api/auth/login)',
-                                      style: const TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: UdescColors.textPrimary,
-                                      ),
-                                    ),
-                                  ],
+                                Text(
+                                  _modoCadastro
+                                      ? 'Cadastrar Usuário (POST /api/auth/register)'
+                                      : 'Autenticar JWT (POST /api/auth/login)',
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: UdescColors.textPrimary,
+                                  ),
                                 ),
                                 const SizedBox(height: 14),
                                 if (_modoCadastro) ...[
@@ -344,32 +352,47 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           const SizedBox(height: 16),
                           OutlinedButton.icon(
                             onPressed: () async {
-                              await widget.controller
-                                  .restaurarDadosDemonstracao();
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Dados iniciais dos protótipos restaurados com sucesso!',
+                              try {
+                                final qtd = await widget.controller
+                                    .popularBancoBackendComItensUdesc();
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      '$qtd itens enviados via POST para o banco PostgreSQL do item-service!',
+                                    ),
+                                    backgroundColor: UdescColors.greenText,
+                                    behavior: SnackBarBehavior.floating,
                                   ),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
+                                );
+                              } catch (e) {
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      e
+                                          .toString()
+                                          .replaceFirst('Exception: ', ''),
+                                    ),
+                                    backgroundColor: UdescColors.redDot,
+                                  ),
+                                );
+                              }
                             },
-                            icon: const Icon(Icons.restore_rounded),
+                            icon: const Icon(Icons.cloud_upload_outlined),
                             label: const Text(
-                              'Restaurar Dados Iniciais dos Protótipos',
+                              'Popular Banco PostgreSQL da API (POST /itens)',
                             ),
                           ),
                         ],
                       ),
 
-                      // ABA 2: GESTÃO DE USUÁRIOS (/api/auth/users & Bloqueio em Cascata)
+                      // ABA 2: GESTÃO DE USUÁRIOS (/api/auth/users)
                       ListView(
                         padding: const EdgeInsets.all(20),
                         children: [
                           const Text(
-                            'Controle de Usuários & Bloqueio em Cascata',
+                            'Usuários no Auth-Service (GET /api/auth/users)',
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
@@ -378,153 +401,173 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           ),
                           const SizedBox(height: 4),
                           const Text(
-                            'Desativar um usuário publica `usuario.desativado` no RabbitMQ e cancela suas ocorrências ativas automaticamente (RN-O8).',
+                            'Exclusivo para ADMIN. Desativar um usuário publica `usuario.desativado` no RabbitMQ e cancela suas ocorrências ativas.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: UdescColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 14),
-                          ...widget.controller.usuariosCadastrados.map(
-                            (u) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: const Color(0xFFE6ECF5),
-                                  ),
+                          if (widget.controller.usuariosCadastrados.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: const Text(
+                                'Faça login como ADMIN (admin@achados.local) para listar os usuários de /api/auth/users.',
+                                style: TextStyle(
+                                  color: UdescColors.textSecondary,
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        CircleAvatar(
-                                          backgroundColor: u.ativo
-                                              ? UdescColors.primaryBlueLight
-                                              : UdescColors.redBg,
-                                          child: Text(
-                                            u.iniciais,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              color: u.ativo
-                                                  ? UdescColors.primaryBlue
-                                                  : UdescColors.redText,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                u.nome,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 14.5,
-                                                ),
-                                              ),
-                                              Text(
-                                                '${u.email} • ${u.vinculo}',
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  color:
-                                                      UdescColors.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: u.ativo
-                                                ? UdescColors.greenBg
+                              ),
+                            )
+                          else
+                            ...widget.controller.usuariosCadastrados.map(
+                              (u) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: const Color(0xFFE6ECF5),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          CircleAvatar(
+                                            backgroundColor: u.ativo
+                                                ? UdescColors.primaryBlueLight
                                                 : UdescColors.redBg,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            u.ativo ? 'ATIVO' : 'INATIVO',
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: u.ativo
-                                                  ? UdescColors.greenText
-                                                  : UdescColors.redText,
+                                            child: Text(
+                                              u.iniciais,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                color: u.ativo
+                                                    ? UdescColors.primaryBlue
+                                                    : UdescColors.redText,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        TextButton.icon(
-                                          onPressed: () => widget.controller
-                                              .alternarPapelUsuarioAdmin(u.id),
-                                          icon: const Icon(
-                                            Icons.swap_horiz_rounded,
-                                            size: 16,
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  u.nome,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 14.5,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  '${u.email} • ${u.role.name}',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: UdescColors
+                                                        .textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                          label: Text(
-                                            'Papel: ${u.role.name}',
-                                            style:
-                                                const TextStyle(fontSize: 12),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        TextButton.icon(
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: u.ativo
-                                                ? UdescColors.redText
-                                                : UdescColors.greenText,
-                                          ),
-                                          onPressed: () async {
-                                            final msg = await widget.controller
-                                                .alternarStatusUsuarioAdmin(
-                                              u.id,
-                                            );
-                                            if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(msg),
-                                                behavior:
-                                                    SnackBarBehavior.floating,
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: u.ativo
+                                                  ? UdescColors.greenBg
+                                                  : UdescColors.redBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              u.ativo ? 'ATIVO' : 'INATIVO',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: u.ativo
+                                                    ? UdescColors.greenText
+                                                    : UdescColors.redText,
                                               ),
-                                            );
-                                          },
-                                          icon: Icon(
-                                            u.ativo
-                                                ? Icons.block_rounded
-                                                : Icons.check_circle_outline,
-                                            size: 16,
+                                            ),
                                           ),
-                                          label: Text(
-                                            u.ativo
-                                                ? 'Desativar Conta'
-                                                : 'Reativar',
-                                            style:
-                                                const TextStyle(fontSize: 12),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.end,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () => widget.controller
+                                                .alternarPapelUsuarioAdmin(
+                                              u.id,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.swap_horiz_rounded,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              'Papel: ${u.role.name}',
+                                              style:
+                                                  const TextStyle(fontSize: 12),
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                          const SizedBox(width: 8),
+                                          TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: u.ativo
+                                                  ? UdescColors.redText
+                                                  : UdescColors.greenText,
+                                            ),
+                                            onPressed: () async {
+                                              final msg = await widget
+                                                  .controller
+                                                  .alternarStatusUsuarioAdmin(
+                                                u.id,
+                                              );
+                                              if (!context.mounted) return;
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(msg),
+                                                  behavior:
+                                                      SnackBarBehavior.floating,
+                                                ),
+                                              );
+                                            },
+                                            icon: Icon(
+                                              u.ativo
+                                                  ? Icons.block_rounded
+                                                  : Icons.check_circle_outline,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              u.ativo
+                                                  ? 'Desativar Conta'
+                                                  : 'Reativar',
+                                              style:
+                                                  const TextStyle(fontSize: 12),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
                         ],
                       ),
 
@@ -556,6 +599,7 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: () {
                                   _urlCtrl.text = env.gatewayBaseUrl;
+                                  widget.controller.api.aplicarPreset(env);
                                   widget.controller.alterarAmbienteBackend(
                                     env.gatewayBaseUrl,
                                   );
@@ -644,9 +688,8 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           ),
                           const SizedBox(height: 20),
 
-                          // Rotas Mapeadas no API Gateway (/gateway/admin/routes)
                           const Text(
-                            'Rotas Ativas no API Gateway (:8080)',
+                            'Rotas no API Gateway (/gateway/admin/routes)',
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w800,
@@ -669,25 +712,27 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${r.pathPrefix}/** → ${r.targetUrl}',
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${r.pathPrefix}/** → ${r.targetUrl}',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
                                           ),
-                                        ),
-                                        Text(
-                                          'Auth JWT: ${r.requiresAuth ? "Sim" : "Público"} • Rate Limit: ${r.rateLimitPerMinute}/min',
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            color: UdescColors.textMuted,
+                                          Text(
+                                            'Auth JWT: ${r.requiresAuth ? "Sim" : "Público"} • Rate Limit: ${r.rateLimitPerMinute}/min',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: UdescColors.textMuted,
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                     const Icon(
                                       Icons.check_circle_rounded,
@@ -701,9 +746,8 @@ class _AuthAdminScreenState extends State<AuthAdminScreen>
                           ),
                           const SizedBox(height: 16),
 
-                          // Logs de Auditoria (/gateway/admin/logs)
                           const Text(
-                            'Logs Recentes de Auditoria (RequestLog)',
+                            'Logs de Auditoria (/gateway/admin/logs)',
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w800,
