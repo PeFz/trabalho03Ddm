@@ -185,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'UDESC • CAMPUS JOINVILLE CCT',
+                            'UDESC • CAMPUS IBIRAMA CEAVI',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -268,7 +268,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   avatarIniciais: 'PZ',
                   avatarColor: UdescColors.primaryBlue,
                   nome: 'Peracio Zacchi',
-                  subtitulo: 'Matrícula: 2023104921 • Eng. de Software CCT',
+                  subtitulo: 'Matrícula: 2023104921 • Eng. de Software CEAVI',
                   emailCredencial: 'peracio.zacchi@edu.udesc.br',
                   descricaoPermissoes:
                       '• Explorar catálogo de pertences online (GET /api/itens)\n'
@@ -296,7 +296,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   avatarIniciais: 'AD',
                   avatarColor: const Color(0xFFB45309),
                   nome: 'Administrador UDESC (Triagem)',
-                  subtitulo: 'Coordenação de Patrimônio & Portaria CCT',
+                  subtitulo: 'Coordenação de Patrimônio & Portaria CEAVI',
                   emailCredencial: 'admin@achados.local  •  Senha: Admin@1234',
                   descricaoPermissoes:
                       '• Avaliar e Aprovar/Recusar solicitações de retirada (/aprovar, /rejeitar)\n'

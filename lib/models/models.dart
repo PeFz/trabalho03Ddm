@@ -131,7 +131,7 @@ class ItemPertence {
     final nome = (json['nome'] ?? json['titulo'] ?? 'Item sem nome').toString();
     final categoria = (json['categoria'] ?? 'Acadêmico').toString();
     final localizacao =
-        (json['localizacao'] ?? 'Campus UDESC Joinville').toString();
+        (json['localizacao'] ?? 'Campus UDESC Ibirama • CEAVI').toString();
 
     return ItemPertence(
       id: parsedId,
@@ -333,7 +333,7 @@ class OcorrenciaModel {
     required this.imageKey,
     required this.usuarioId,
     this.solicitanteNome = 'Peracio Zacchi',
-    this.solicitanteCurso = 'Eng. de Software • CCT',
+    this.solicitanteCurso = 'Eng. de Software • CEAVI',
     required this.justificativa,
     this.comprovanteAnexo,
     required this.status,
@@ -426,7 +426,7 @@ class OcorrenciaModel {
       usuarioId: (json['usuarioId'] ?? '').toString(),
       solicitanteNome: (json['solicitanteNome'] ?? 'Peracio Zacchi').toString(),
       solicitanteCurso:
-          (json['solicitanteCurso'] ?? 'Eng. de Software • CCT').toString(),
+          (json['solicitanteCurso'] ?? 'Eng. de Software • CEAVI').toString(),
       justificativa: (json['justificativa'] ?? '').toString(),
       comprovanteAnexo: json['comprovanteAnexo']?.toString(),
       status: StatusOcorrencia.fromString(json['status']?.toString()),
@@ -435,7 +435,7 @@ class OcorrenciaModel {
       instrucaoColeta: json['instrucaoColeta']?.toString(),
       dataAprovacaoTexto: json['dataAprovacaoTexto']?.toString(),
       codigoVoucher: (json['codigoVoucher'] ??
-              'UDESC-CCT-${rawId.substring(0, 4).toUpperCase()}')
+              'UDESC-CEAVI-${rawId.substring(0, 4).toUpperCase()}')
           .toString(),
       criadoEm: DateTime.tryParse(json['criadoEm']?.toString() ?? '') ??
           DateTime.now(),
@@ -480,8 +480,8 @@ class UserModel {
     required this.role,
     this.ativo = true,
     this.matricula = '2023104921',
-    this.vinculo = 'Aluno • Eng. de Software CCT',
-    this.campus = 'Joinville',
+    this.vinculo = 'Aluno • Eng. de Software CEAVI',
+    this.campus = 'Ibirama • CEAVI',
     required this.criadoEm,
   });
 
@@ -538,10 +538,10 @@ class UserModel {
               .toString(),
       vinculo: (json['vinculo'] ??
               (isAdminRole
-                  ? 'Servidor Triagem CCT (ADMIN)'
-                  : 'Aluno • Eng. de Software CCT'))
+                  ? 'Servidor Triagem CEAVI (ADMIN)'
+                  : 'Aluno • Eng. de Software CEAVI'))
           .toString(),
-      campus: (json['campus'] ?? 'Joinville').toString(),
+      campus: (json['campus'] ?? 'Ibirama • CEAVI').toString(),
       criadoEm: DateTime.tryParse(json['criadoEm']?.toString() ?? '') ??
           DateTime.now(),
     );

@@ -908,7 +908,7 @@ class AjustesScreen extends StatelessWidget {
                                   ),
                                   SizedBox(height: 2),
                                   Text(
-                                    'Alertas no campus Joinville CCT',
+                                    'Alertas no campus Ibirama CEAVI',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       color: UdescColors.textSecondary,
@@ -983,7 +983,7 @@ class AjustesScreen extends StatelessWidget {
                     child: Column(
                       children: [
                         Text(
-                          'Sistema Integrado de Achados e Perdidos • UDESC CCT',
+                          'Sistema Integrado de Achados e Perdidos • UDESC CEAVI',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12,
